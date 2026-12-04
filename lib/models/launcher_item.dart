@@ -98,21 +98,161 @@ class LauncherItem {
     }
   }
 
+  bool get isWidget => type == LauncherItemType.webWidget;
+  bool get isFolder => type == LauncherItemType.folder;
+  bool get isInHotseat => container == AospFavorites.containerHotseat;
+
+  /// Whether this item is the pinned AOSP At a Glance / Smartspace widget at row 0
+  /// (mirrors `CellLayoutLayoutParams.canReorder = false` in AOSP Launcher3).
+  bool get isPinnedSmartspace => isWidget && widgetKind == 'clock_weather';
+
+  /// Normalized widget placeholder kind derived from [url] (`widget://...`)
+  /// or [packageName] (`widget....`), e.g. `clock_weather`, `analog_clock`,
+  /// `digital_clock`, `weather_forecast`, `calendar_agenda`, `search_bar`, `quick_note`.
+  String? get widgetKind {
+    if (!isWidget) return null;
+    final u = url;
+    if (u != null && u.startsWith('widget://')) {
+      return u.substring('widget://'.length);
+    }
+    final pkg = packageName;
+    if (pkg != null && pkg.startsWith('widget.')) {
+      return pkg.substring('widget.'.length);
+    }
+    return null;
+  }
+
   Color get accentColor => Color(colorValue);
 
   IconData get resolvedIcon {
     if (iconData != null) {
       return iconData!;
     }
+    if (type == LauncherItemType.folder) {
+      return Icons.folder_rounded;
+    }
+    if (type == LauncherItemType.webWidget) {
+      switch (widgetKind) {
+        case 'analog_clock':
+        case 'digital_clock':
+          return Icons.access_time_rounded;
+        case 'clock_weather':
+        case 'weather_forecast':
+          return Icons.wb_sunny_rounded;
+        case 'calendar_agenda':
+          return Icons.calendar_today_rounded;
+        case 'search_bar':
+          return Icons.search_rounded;
+        case 'quick_note':
+          return Icons.note_alt_rounded;
+        default:
+          return Icons.widgets_rounded;
+      }
+    }
+    final known = _iconForPackageOrTitle(packageName, title);
+    if (known != null) {
+      return known;
+    }
     switch (type) {
       case LauncherItemType.app:
-        return Icons.android;
+        return Icons.android_rounded;
       case LauncherItemType.folder:
         return Icons.folder_rounded;
       case LauncherItemType.webWidget:
         return Icons.widgets_rounded;
       case LauncherItemType.webShortcut:
         return Icons.public_rounded;
+    }
+  }
+
+  static IconData? _iconForPackageOrTitle(String? packageName, String title) {
+    switch (packageName) {
+      case 'com.android.dialer':
+        return Icons.call_rounded;
+      case 'com.google.android.apps.messaging':
+        return Icons.chat_bubble_rounded;
+      case 'com.android.chrome':
+        return Icons.public_rounded;
+      case 'com.android.camera2':
+        return Icons.camera_alt_rounded;
+      case 'com.android.settings':
+        return Icons.settings_rounded;
+      case 'com.android.deskclock':
+        return Icons.access_time_rounded;
+      case 'com.android.calculator2':
+        return Icons.calculate_rounded;
+      case 'com.android.contacts':
+        return Icons.contacts_rounded;
+      case 'com.android.documentsui':
+        return Icons.folder_open_rounded;
+      case 'com.google.android.apps.photos':
+      case 'com.android.gallery3d':
+        return Icons.photo_library_rounded;
+      case 'com.android.vending':
+        return Icons.shop_rounded;
+      case 'com.google.android.gm':
+        return Icons.mail_rounded;
+      case 'com.google.android.apps.maps':
+        return Icons.map_rounded;
+      case 'com.google.android.youtube':
+        return Icons.play_arrow_rounded;
+      case 'com.google.android.calendar':
+      case 'com.android.calendar':
+        return Icons.calendar_today_rounded;
+      case 'com.google.android.googlequicksearchbox':
+        return Icons.search_rounded;
+      case 'com.google.android.keep':
+        return Icons.note_alt_rounded;
+      case 'com.google.android.apps.docs':
+        return Icons.cloud_rounded;
+      case 'com.google.android.apps.weather':
+        return Icons.wb_sunny_rounded;
+    }
+
+    switch (title.toLowerCase()) {
+      case 'phone':
+        return Icons.call_rounded;
+      case 'messages':
+        return Icons.chat_bubble_rounded;
+      case 'chrome':
+        return Icons.public_rounded;
+      case 'camera':
+        return Icons.camera_alt_rounded;
+      case 'settings':
+        return Icons.settings_rounded;
+      case 'clock':
+        return Icons.access_time_rounded;
+      case 'calculator':
+        return Icons.calculate_rounded;
+      case 'contacts':
+        return Icons.contacts_rounded;
+      case 'files':
+        return Icons.folder_open_rounded;
+      case 'photos':
+      case 'gallery':
+        return Icons.photo_library_rounded;
+      case 'play store':
+        return Icons.shop_rounded;
+      case 'gmail':
+        return Icons.mail_rounded;
+      case 'maps':
+        return Icons.map_rounded;
+      case 'youtube':
+        return Icons.play_arrow_rounded;
+      case 'calendar':
+        return Icons.calendar_today_rounded;
+      case 'google':
+      case 'search':
+        return Icons.search_rounded;
+      case 'notes':
+      case 'keep notes':
+        return Icons.note_alt_rounded;
+      case 'drive':
+        return Icons.cloud_rounded;
+      case 'weather':
+        return Icons.wb_sunny_rounded;
+      default:
+        return null;
     }
   }
 
@@ -167,6 +307,12 @@ class LauncherItem {
       'iconBase64': iconBase64,
       'colorValue': colorValue,
       'badgeCount': badgeCount,
+      if (itemType == AospFavorites.itemTypeFolder) ...{
+        'folderItems': folderItems.map((e) => e.toJson()).toList(),
+        'previewItemIds': previewItemIds,
+        'folderCountX': folderCountX,
+        'folderCountY': folderCountY,
+      },
     };
   }
 
@@ -269,6 +415,19 @@ class EngineWorkspaceState {
 
   List<LauncherItem> itemsForScreen(int screenId) {
     return items.where((item) => item.screenId == screenId).toList();
+  }
+
+  LauncherItem? findItemById(int id) {
+    for (final item in items) {
+      if (item.id == id) return item;
+      for (final child in item.folderItems) {
+        if (child.id == id) return child;
+      }
+    }
+    for (final item in hotseatItems) {
+      if (item.id == id) return item;
+    }
+    return null;
   }
 }
 

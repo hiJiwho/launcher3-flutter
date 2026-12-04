@@ -1,122 +1,148 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../models/launcher_item.dart';
+import '../theme/aosp_theme.dart';
 
-/// Renders a Launcher3-style app, web shortcut, or 2x2 folder preview icon
-/// with an optional notification badge slot.
+/// Authentic AOSP Launcher3 adaptive circular icon (IconShape.Circle) &
+/// ClippedFolderIconLayoutRule circular folder icon + BubbleTextView label.
 class LauncherIcon extends StatelessWidget {
   const LauncherIcon({
     super.key,
     required this.item,
     required this.onTap,
     this.onLongPress,
+    this.onSecondaryTap,
     this.showLabel = true,
     this.iconSize = 54,
+    this.labelFontSize = 13,
+    this.labelColor = Colors.white,
+    this.showNotificationDots = true,
+    this.isFolderDropTarget = false,
+    this.isDarkSurface = true,
   });
 
   final LauncherItem item;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+  final GestureTapDownCallback? onSecondaryTap;
   final bool showLabel;
   final double iconSize;
+  final double labelFontSize;
+  final Color labelColor;
+  final bool showNotificationDots;
+  final bool isFolderDropTarget;
+  final bool isDarkSurface;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final effectiveIconSize = constraints.hasBoundedHeight
-            ? (constraints.maxHeight - (showLabel ? 28.0 : 10.0))
-                .clamp(28.0, iconSize)
+        final labelReserve = showLabel
+            ? (AospThemeTokens.iconDrawablePadding + labelFontSize + 6.0)
+            : 4.0;
+        var effectiveIconSize = constraints.hasBoundedHeight
+            ? (constraints.maxHeight - labelReserve).clamp(28.0, iconSize)
             : iconSize;
+        if (constraints.hasBoundedWidth) {
+          effectiveIconSize = effectiveIconSize.clamp(
+            24.0,
+            (constraints.maxWidth - 4.0).clamp(24.0, iconSize),
+          );
+        }
 
-        return InkWell(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    _buildIconSurface(effectiveIconSize),
-                    if (item.badgeCount > 0)
-                      Positioned(
-                        top: -4,
-                        right: -4,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.redAccent,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: const Color(0xFF10141C),
-                              width: 1.5,
-                            ),
-                          ),
-                          child: Text(
-                            item.badgeCount > 99 ? '99+' : '${item.badgeCount}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
+        final iconWidget = _buildCircularIconSurface(effectiveIconSize);
+
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onSecondaryTapDown: onSecondaryTap,
+          child: InkWell(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            borderRadius: BorderRadius.circular(18),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      if (isFolderDropTarget &&
+                          item.type != LauncherItemType.folder)
+                        AnimatedScale(
+                          scale: 1.20,
+                          duration: const Duration(milliseconds: 150),
+                          curve: Curves.easeOutCubic,
+                          child: Container(
+                            width: effectiveIconSize,
+                            height: effectiveIconSize,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: (isDarkSurface
+                                      ? AospThemeTokens.folderPreviewDark
+                                      : AospThemeTokens.folderPreviewLight)
+                                  .withValues(alpha: 0.72),
                             ),
                           ),
                         ),
+                      AnimatedScale(
+                        scale: isFolderDropTarget &&
+                                item.type == LauncherItemType.folder
+                            ? 1.20
+                            : 1.0,
+                        duration: const Duration(milliseconds: 150),
+                        curve: Curves.easeOutCubic,
+                        child: iconWidget,
                       ),
-                    if (item.type == LauncherItemType.webShortcut)
-                      Positioned(
-                        bottom: -2,
-                        right: -2,
-                        child: Container(
-                          width: 16,
-                          height: 16,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF1D2433),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white24, width: 1),
-                          ),
-                          child: const Icon(
-                            Icons.public,
-                            size: 10,
-                            color: Colors.lightBlueAccent,
+                      if (showNotificationDots && item.badgeCount > 0)
+                        Positioned(
+                          top: 0,
+                          right: 0,
+                          child: Container(
+                            width: 12,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: isDarkSurface
+                                  ? AospThemeTokens.notificationDotDark
+                                  : AospThemeTokens.notificationDotLight,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: isDarkSurface
+                                    ? AospThemeTokens.systemSurfaceDark
+                                    : AospThemeTokens.systemSurfaceLight,
+                                width: 1.5,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-                if (showLabel) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      height: 1.15,
-                      fontWeight: FontWeight.w500,
-                      shadows: [
-                        Shadow(
-                          color: Colors.black54,
-                          blurRadius: 4,
-                          offset: Offset(0, 1),
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
+                  if (showLabel) ...[
+                    const SizedBox(height: AospThemeTokens.iconDrawablePadding),
+                    Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: labelColor,
+                        fontSize: labelFontSize,
+                        height: 1.15,
+                        fontWeight: FontWeight.w400,
+                        shadows: labelColor == Colors.white
+                            ? AospThemeTokens.workspaceLabelShadows
+                            : null,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         );
@@ -124,54 +150,61 @@ class LauncherIcon extends StatelessWidget {
     );
   }
 
-  Widget _buildIconSurface(double size) {
+  Widget _buildCircularIconSurface(double size) {
     if (item.type == LauncherItemType.folder) {
-      return _buildFolderPreviewSurface(size);
+      return _buildClippedFolderIcon(size);
     }
+    return _buildAppCircle(item, size);
+  }
 
-    final decodedBytes = _decodeBase64(item.iconBase64);
+  Widget _buildAppCircle(LauncherItem target, double size) {
+    final decodedBytes = _decodeBase64(target.iconBase64);
     if (decodedBytes != null) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: Image.memory(
-          decodedBytes,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
+      return SizedBox(
+        width: size,
+        height: size,
+        child: ClipOval(
+          child: Image.memory(
+            decodedBytes,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+          ),
         ),
       );
     }
 
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            item.accentColor.withValues(alpha: 0.92),
-            item.accentColor.withValues(alpha: 0.68),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black26,
-            blurRadius: 8,
-            offset: Offset(0, 3),
+    final base = target.accentColor;
+    final tint = Color.lerp(base, Colors.white, 0.14)!;
+    final shade = Color.lerp(base, Colors.black, 0.12)!;
+
+    return ClipOval(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [tint, base, shade],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
-        ],
-      ),
-      child: Icon(
-        item.resolvedIcon,
-        color: Colors.white,
-        size: size * 0.52,
+        ),
+        child: Center(
+          child: Icon(
+            target.resolvedIcon,
+            color: Colors.white,
+            size: size * 0.50,
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildFolderPreviewSurface(double size) {
+  /// Authentic AOSP ClippedFolderIconLayoutRule:
+  /// Circular folderPreviewColor background (no border/shadow) with circularly
+  /// clipped mini-icons arranged symmetrically in reading order:
+  /// 1 centered, 2 horizontal, 3 triangle, 4 in 2x2.
+  Widget _buildClippedFolderIcon(double size) {
     final previewItems = item.previewItemIds.isNotEmpty
         ? item.folderItems
             .where((c) => item.previewItemIds.contains(c.id))
@@ -179,37 +212,79 @@ class LauncherIcon extends StatelessWidget {
             .toList()
         : item.folderItems.take(4).toList();
 
-    return Container(
-      width: size,
-      height: size,
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.white24),
+    final count = previewItems.length;
+    final bgColor = isDarkSurface
+        ? AospThemeTokens.folderPreviewDark.withValues(alpha: 0.86)
+        : Color.lerp(
+            AospThemeTokens.folderBackgroundLight,
+            AospThemeTokens.folderPreviewLight,
+            0.22,
+          )!
+            .withValues(alpha: 0.90);
+
+    // ClippedFolderIconLayoutRule scale: 0.44 for 4 items, 0.51 for <=3 items.
+    final itemScale = count >= 4 ? 0.44 : 0.51;
+    final miniSize = size * itemScale * 0.78;
+    final center = Offset(size / 2, size / 2);
+
+    List<Offset> computeCenters() {
+      if (count <= 1) {
+        return [center];
+      }
+      if (count == 2) {
+        final dx = size * 0.21;
+        return [
+          Offset(center.dx - dx, center.dy),
+          Offset(center.dx + dx, center.dy),
+        ];
+      }
+      if (count == 3) {
+        final r = size * 0.22;
+        // Reading order: top center, bottom-left, bottom-right
+        return [
+          Offset(center.dx, center.dy - r * 0.92),
+          Offset(center.dx - r * math.cos(math.pi / 6), center.dy + r * 0.62),
+          Offset(center.dx + r * math.cos(math.pi / 6), center.dy + r * 0.62),
+        ];
+      }
+      // 4 items: 2x2 reading order (TL, TR, BL, BR)
+      final offset = size * 0.195;
+      return [
+        Offset(center.dx - offset, center.dy - offset),
+        Offset(center.dx + offset, center.dy - offset),
+        Offset(center.dx - offset, center.dy + offset),
+        Offset(center.dx + offset, center.dy + offset),
+      ];
+    }
+
+    final centers = computeCenters();
+
+    return ClipOval(
+      child: Container(
+        width: size,
+        height: size,
+        color: bgColor,
+        child: previewItems.isEmpty
+            ? Center(
+                child: Icon(
+                  Icons.folder_outlined,
+                  color: Colors.white70,
+                  size: size * 0.44,
+                ),
+              )
+            : Stack(
+                children: [
+                  for (var i = 0; i < count; i++)
+                    Positioned(
+                      left: centers[i].dx - miniSize / 2,
+                      top: centers[i].dy - miniSize / 2,
+                      width: miniSize,
+                      height: miniSize,
+                      child: _buildAppCircle(previewItems[i], miniSize),
+                    ),
+                ],
+              ),
       ),
-      child: previewItems.isEmpty
-          ? const Icon(Icons.folder_open_rounded, color: Colors.white70)
-          : GridView.count(
-              crossAxisCount: 2,
-              mainAxisSpacing: 2.5,
-              crossAxisSpacing: 2.5,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                for (final child in previewItems)
-                  Container(
-                    decoration: BoxDecoration(
-                      color: child.accentColor.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Icon(
-                      child.resolvedIcon,
-                      size: size * 0.24,
-                      color: Colors.white,
-                    ),
-                  ),
-              ],
-            ),
     );
   }
 

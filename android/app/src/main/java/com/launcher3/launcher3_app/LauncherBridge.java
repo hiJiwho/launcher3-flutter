@@ -1,5 +1,6 @@
 package com.launcher3.launcher3_app;
 
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -9,30 +10,35 @@ import android.graphics.Canvas;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
+import android.provider.Settings;
 import android.util.Base64;
+
+import com.android.launcher3.util.LabelComparator;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Native Java bridge providing Launcher3-style app querying and launching
- * to the Flutter UI layer.
+ * Native Java bridge providing Launcher3-style app querying, AOSP LabelComparator
+ * sorting, app launching, App Info, and URL handling to the Flutter UI layer.
  */
 public class LauncherBridge {
     private static final int ICON_SIZE_PX = 96;
     private final Context context;
+    private final LabelComparator labelComparator = new LabelComparator();
 
     public LauncherBridge(Context context) {
         this.context = context;
     }
 
     /**
-     * Queries all launchable applications installed on the Android device.
+     * Queries all launchable system and user applications installed on the Android device,
+     * sorted with AOSP Launcher3's verbatim {@link LabelComparator}.
      */
     public List<Map<String, Object>> getInstalledApps() {
         PackageManager pm = context.getPackageManager();
@@ -40,31 +46,45 @@ public class LauncherBridge {
         mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
 
         List<ResolveInfo> resolveInfos = pm.queryIntentActivities(mainIntent, 0);
-        Collections.sort(resolveInfos, new Comparator<ResolveInfo>() {
-            @Override
-            public int compare(ResolveInfo a, ResolveInfo b) {
-                CharSequence labelA = a.loadLabel(pm);
-                CharSequence labelB = b.loadLabel(pm);
-                return labelA.toString().compareToIgnoreCase(labelB.toString());
-            }
-        });
-
-        List<Map<String, Object>> apps = new ArrayList<>();
         String selfPackage = context.getPackageName();
+
+        List<AppEntry> entries = new ArrayList<>();
+        Set<String> seenPackages = new HashSet<>();
 
         for (ResolveInfo info : resolveInfos) {
             if (info.activityInfo == null) {
                 continue;
             }
             String packageName = info.activityInfo.packageName;
-            if (selfPackage.equals(packageName)) {
+            if (packageName == null || selfPackage.equals(packageName)) {
+                continue;
+            }
+            if (!seenPackages.add(packageName)) {
                 continue;
             }
 
+            CharSequence rawLabel = info.loadLabel(pm);
+            String title = rawLabel != null ? rawLabel.toString().trim() : packageName;
+            if (title.isEmpty()) {
+                title = packageName;
+            }
+            entries.add(new AppEntry(title, packageName, info));
+        }
+
+        entries.sort((a, b) -> {
+            int cmp = labelComparator.compare(a.title, b.title);
+            if (cmp != 0) {
+                return cmp;
+            }
+            return a.packageName.compareTo(b.packageName);
+        });
+
+        List<Map<String, Object>> apps = new ArrayList<>(entries.size());
+        for (AppEntry entry : entries) {
             Map<String, Object> appMap = new HashMap<>();
-            appMap.put("title", info.loadLabel(pm).toString());
-            appMap.put("packageName", packageName);
-            appMap.put("iconBase64", encodeIconToBase64(info.loadIcon(pm)));
+            appMap.put("title", entry.title);
+            appMap.put("packageName", entry.packageName);
+            appMap.put("iconBase64", encodeIconToBase64(entry.resolveInfo.loadIcon(pm)));
             apps.add(appMap);
         }
 
@@ -78,14 +98,36 @@ public class LauncherBridge {
         if (packageName == null || packageName.isEmpty()) {
             return false;
         }
-        PackageManager pm = context.getPackageManager();
-        Intent launchIntent = pm.getLaunchIntentForPackage(packageName);
-        if (launchIntent == null) {
+        try {
+            PackageManager pm = context.getPackageManager();
+            Intent launchIntent = pm.getLaunchIntentForPackage(packageName);
+            if (launchIntent == null) {
+                return false;
+            }
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(launchIntent);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
             return false;
         }
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        context.startActivity(launchIntent);
-        return true;
+    }
+
+    /**
+     * Opens the Android system App Info settings page for the given package.
+     */
+    public boolean openAppInfo(String packageName) {
+        if (packageName == null || packageName.isEmpty()) {
+            return false;
+        }
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.fromParts("package", packageName, null));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            return false;
+        }
     }
 
     /**
@@ -95,10 +137,14 @@ public class LauncherBridge {
         if (url == null || url.isEmpty()) {
             return false;
         }
-        Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-        browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        context.startActivity(browserIntent);
-        return true;
+        try {
+            Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(browserIntent);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            return false;
+        }
     }
 
     private String encodeIconToBase64(Drawable drawable) {
@@ -129,5 +175,17 @@ public class LauncherBridge {
         drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
         drawable.draw(canvas);
         return bitmap;
+    }
+
+    private static final class AppEntry {
+        final String title;
+        final String packageName;
+        final ResolveInfo resolveInfo;
+
+        AppEntry(String title, String packageName, ResolveInfo resolveInfo) {
+            this.title = title;
+            this.packageName = packageName;
+            this.resolveInfo = resolveInfo;
+        }
     }
 }

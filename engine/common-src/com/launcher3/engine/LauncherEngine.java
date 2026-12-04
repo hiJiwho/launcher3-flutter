@@ -54,9 +54,10 @@ public class LauncherEngine {
             int countX, int countY, int cellWidth, int cellHeight, int hotseatCount) {
         int safeX = Math.max(2, countX);
         int safeY = Math.max(2, countY);
+        int safeHotseat = Math.max(2, hotseatCount);
         mCellWidth = Math.max(24, cellWidth);
         mCellHeight = Math.max(24, cellHeight);
-        mDeviceProfile = new DeviceProfile(safeX, safeY, 4, 4, Math.max(2, hotseatCount));
+        mDeviceProfile = new DeviceProfile(safeX, safeY, 4, 4, safeHotseat);
         mCellPosMapper = new CellPosMapper(false, mDeviceProfile.numShownHotseatIcons);
 
         if (mScreenOrder.isEmpty()) {
@@ -64,16 +65,33 @@ public class LauncherEngine {
             mScreenOrder.add(firstScreen);
             mScreens.put(firstScreen, createCellLayout(safeX, safeY));
         } else {
-            // Rebuild screens preserving existing items that still fit.
+            // Rebuild screens preserving existing items; place pinned Smartspace first at (0, 0).
+            List<ItemInfo> pinnedItems = new ArrayList<>();
             List<ItemInfo> desktopItems = new ArrayList<>();
             for (ItemInfo item : mItemsById.values()) {
                 if (item.container == Favorites.CONTAINER_DESKTOP) {
-                    desktopItems.add(item);
+                    if (isPinnedSmartspace(item)) {
+                        pinnedItems.add(item);
+                    } else {
+                        desktopItems.add(item);
+                    }
                 }
             }
             mScreens.clear();
             for (int i = 0; i < mScreenOrder.size(); i++) {
                 mScreens.put(mScreenOrder.get(i), createCellLayout(safeX, safeY));
+            }
+            for (ItemInfo pinned : pinnedItems) {
+                CellLayout layout = mScreens.get(pinned.screenId);
+                if (layout == null) {
+                    pinned.screenId = mScreenOrder.get(0);
+                    layout = mScreens.get(pinned.screenId);
+                }
+                pinned.cellX = 0;
+                pinned.cellY = 0;
+                pinned.spanX = safeX;
+                pinned.spanY = 1;
+                layout.addChild(pinned);
             }
             for (ItemInfo item : desktopItems) {
                 CellLayout layout = mScreens.get(item.screenId);
@@ -99,6 +117,7 @@ public class LauncherEngine {
                 }
                 layout.addChild(item);
             }
+            syncHotseatCount(safeHotseat);
         }
     }
 
@@ -107,68 +126,85 @@ public class LauncherEngine {
                 mContext, countX, countY, mCellWidth, mCellHeight, mBorderSpaceX, mBorderSpaceY);
     }
 
+    /**
+     * Seeds a realistic Android AOSP 4x5 default workspace & hotseat matching
+     * res/xml/default_workspace_4x4.xml conventions.
+     */
     private void seedDefaultWorkspace() {
-        // Page 0: Website widgets + starter shortcuts placed via AOSP GridOccupancy
-        ItemInfo weatherWidget = new ItemInfo();
-        weatherWidget.title = "Google Weather";
-        weatherWidget.itemType = Favorites.ITEM_TYPE_CUSTOM_APPWIDGET;
-        weatherWidget.url = "https://www.google.com/search?q=weather";
-        weatherWidget.colorValue = 0xFF3B82F6;
-        weatherWidget.spanX = 4;
-        weatherWidget.spanY = 1;
-        weatherWidget.minSpanX = 2;
-        weatherWidget.minSpanY = 1;
-        addDesktopItem(weatherWidget, 0, 0, 0);
+        // Row 0: Clean AOSP Clock & Weather widget placeholder (4x1)
+        ItemInfo clockWeatherWidget = new ItemInfo();
+        clockWeatherWidget.title = "Clock & Weather";
+        clockWeatherWidget.itemType = Favorites.ITEM_TYPE_APPWIDGET;
+        clockWeatherWidget.packageName = "widget.clock_weather";
+        clockWeatherWidget.url = "widget://clock_weather";
+        clockWeatherWidget.colorValue = 0xFF1A73E8;
+        clockWeatherWidget.spanX = 4;
+        clockWeatherWidget.spanY = 1;
+        clockWeatherWidget.minSpanX = 2;
+        clockWeatherWidget.minSpanY = 1;
+        addDesktopItem(clockWeatherWidget, 0, 0, 0);
 
-        ItemInfo newsWidget = new ItemInfo();
-        newsWidget.title = "Hacker News";
-        newsWidget.itemType = Favorites.ITEM_TYPE_CUSTOM_APPWIDGET;
-        newsWidget.url = "https://news.ycombinator.com";
-        newsWidget.colorValue = 0xFFFF6600;
-        newsWidget.spanX = 2;
-        newsWidget.spanY = 2;
-        newsWidget.minSpanX = 2;
-        newsWidget.minSpanY = 1;
-        addDesktopItem(newsWidget, 0, 0, 1);
+        // Row 3: Google Folder (4 items -> 2x2 ClippedFolderIconLayoutRule preview) + Android apps
+        FolderInfo googleFolder = new FolderInfo();
+        googleFolder.title = "Google";
+        googleFolder.colorValue = 0xFF4285F4;
+        addDesktopItem(googleFolder, 0, 0, 3);
+        addChildToFolderInternal(
+                googleFolder,
+                makeApp("Gmail", "com.google.android.gm", "https://mail.google.com", 0xFFEA4335));
+        addChildToFolderInternal(
+                googleFolder,
+                makeApp("Maps", "com.google.android.apps.maps", "https://maps.google.com", 0xFF34A853));
+        addChildToFolderInternal(
+                googleFolder,
+                makeApp("YouTube", "com.google.android.youtube", "https://www.youtube.com", 0xFFFF0000));
+        addChildToFolderInternal(
+                googleFolder,
+                makeApp("Calendar", "com.google.android.calendar", "https://calendar.google.com", 0xFF1A73E8));
 
-        addWebShortcut("Google", "https://www.google.com", 0xFF4285F4, 0, 2, 1);
-        addWebShortcut("YouTube", "https://www.youtube.com", 0xFFFF0000, 0, 3, 1);
-        addWebShortcut("GitHub", "https://github.com", 0xFF6E5494, 0, 2, 2);
-        addWebShortcut("Flutter", "https://flutter.dev", 0xFF02569B, 0, 3, 2);
+        addApp("Photos", "com.google.android.apps.photos", "https://photos.google.com", 0xFF34A853, 0, 1, 3);
+        addApp("Play Store", "com.android.vending", "https://play.google.com", 0xFF01875F, 0, 2, 3);
+        addApp("Settings", "com.android.settings", null, 0xFF5F6368, 0, 3, 3);
 
-        // Starter folder organized by AOSP FolderGridOrganizer
-        FolderInfo devFolder = new FolderInfo();
-        devFolder.title = "Web Tools";
-        devFolder.colorValue = 0xFF0EA5E9;
-        addDesktopItem(devFolder, 0, 0, 3);
-        addChildToFolderInternal(devFolder, makeWebShortcut("MDN", "https://developer.mozilla.org", 0xFF1D4ED8));
-        addChildToFolderInternal(devFolder, makeWebShortcut("pub.dev", "https://pub.dev", 0xFF0284C7));
-        addChildToFolderInternal(devFolder, makeWebShortcut("AOSP", "https://cs.android.com", 0xFF16A34A));
+        // Row 4: Core AOSP system utilities
+        addApp("Clock", "com.android.deskclock", null, 0xFF1A73E8, 0, 0, 4);
+        addApp("Calculator", "com.android.calculator2", null, 0xFF00796B, 0, 1, 4);
+        addApp("Contacts", "com.android.contacts", null, 0xFF1967D2, 0, 2, 4);
+        addApp("Files", "com.android.documentsui", null, 0xFF1E88E5, 0, 3, 4);
 
-        // Hotseat dock mapped via AOSP CellPosMapper
-        addHotseatWebShortcut("Web", "https://www.google.com", 0xFF2563EB, 0);
-        addHotseatWebShortcut("Gmail", "https://mail.google.com", 0xFFEA4335, 1);
-        addHotseatWebShortcut("Docs", "https://docs.google.com", 0xFF0F9D58, 2);
+        // Hotseat dock (AOSP default: Phone, Messages, Chrome, Camera) mapped via CellPosMapper
+        addHotseatApp("Phone", "com.android.dialer", null, 0xFF1A73E8, 0);
+        addHotseatApp("Messages", "com.google.android.apps.messaging", null, 0xFF1A73E8, 1);
+        addHotseatApp("Chrome", "com.android.chrome", "https://www.google.com", 0xFF4285F4, 2);
+        addHotseatApp("Camera", "com.android.camera2", null, 0xFF5F6368, 3);
     }
 
-    private ItemInfo makeWebShortcut(String title, String url, int colorValue) {
+    private ItemInfo makeApp(String title, String packageName, String url, int colorValue) {
         ItemInfo info = new ItemInfo();
         info.title = title;
+        info.packageName = packageName;
         info.url = url;
-        info.itemType = Favorites.ITEM_TYPE_DEEP_SHORTCUT;
+        info.itemType = Favorites.ITEM_TYPE_APPLICATION;
         info.colorValue = colorValue;
         info.spanX = 1;
         info.spanY = 1;
         return info;
     }
 
-    private void addWebShortcut(
-            String title, String url, int colorValue, int screenId, int cellX, int cellY) {
-        addDesktopItem(makeWebShortcut(title, url, colorValue), screenId, cellX, cellY);
+    private void addApp(
+            String title,
+            String packageName,
+            String url,
+            int colorValue,
+            int screenId,
+            int cellX,
+            int cellY) {
+        addDesktopItem(makeApp(title, packageName, url, colorValue), screenId, cellX, cellY);
     }
 
-    private void addHotseatWebShortcut(String title, String url, int colorValue, int slotX) {
-        ItemInfo item = makeWebShortcut(title, url, colorValue);
+    private void addHotseatApp(
+            String title, String packageName, String url, int colorValue, int slotX) {
+        ItemInfo item = makeApp(title, packageName, url, colorValue);
         item.id = mNextItemId++;
         item.container = Favorites.CONTAINER_HOTSEAT;
         CellPos mapped = mCellPosMapper.mapPresenterToModel(
@@ -179,6 +215,62 @@ public class LauncherEngine {
         item.rank = mapped.screenId;
         mHotseatItems.add(item);
         mItemsById.put(item.id, item);
+    }
+
+    /**
+     * Synchronizes Hotseat count with grid profile (AOSP default_workspace_4x4 = 4 icons,
+     * default_workspace_5x5 = 5 icons inserting Maps at slot 2).
+     */
+    private void syncHotseatCount(int targetHotseatCount) {
+        if (targetHotseatCount >= 5 && mHotseatItems.size() < 5) {
+            boolean hasMaps = false;
+            for (ItemInfo item : mHotseatItems) {
+                if ("com.google.android.apps.maps".equals(item.packageName)) {
+                    hasMaps = true;
+                    break;
+                }
+            }
+            if (!hasMaps) {
+                ItemInfo maps = makeApp(
+                        "Maps", "com.google.android.apps.maps", "https://maps.google.com", 0xFF34A853);
+                maps.id = mNextItemId++;
+                maps.container = Favorites.CONTAINER_HOTSEAT;
+                int insertAt = Math.min(2, mHotseatItems.size());
+                mHotseatItems.add(insertAt, maps);
+                mItemsById.put(maps.id, maps);
+            }
+        } else if (targetHotseatCount <= 4 && mHotseatItems.size() > targetHotseatCount) {
+            ItemInfo toRemove = null;
+            for (ItemInfo item : mHotseatItems) {
+                if ("com.google.android.apps.maps".equals(item.packageName)) {
+                    toRemove = item;
+                    break;
+                }
+            }
+            if (toRemove == null) {
+                toRemove = mHotseatItems.get(mHotseatItems.size() - 1);
+            }
+            mHotseatItems.remove(toRemove);
+            mItemsById.remove(toRemove.id);
+        }
+
+        for (int i = 0; i < mHotseatItems.size(); i++) {
+            ItemInfo item = mHotseatItems.get(i);
+            CellPos mapped = mCellPosMapper.mapPresenterToModel(
+                    i, 0, i, Favorites.CONTAINER_HOTSEAT);
+            item.cellX = mapped.cellX;
+            item.cellY = mapped.cellY;
+            item.screenId = mapped.screenId;
+            item.rank = mapped.screenId;
+        }
+    }
+
+    private static boolean isPinnedSmartspace(ItemInfo item) {
+        if (item == null) {
+            return false;
+        }
+        return "widget://clock_weather".equals(item.url)
+                || "widget.clock_weather".equals(item.packageName);
     }
 
     public synchronized ItemInfo addDesktopItem(
@@ -197,15 +289,33 @@ public class LauncherEngine {
                 : mScreenOrder.get(0);
         CellLayout layout = mScreens.get(targetScreenId);
 
-        if (preferredCellX >= 0 && preferredCellY >= 0
-                && layout.getOccupied().isRegionVacant(
-                        preferredCellX, preferredCellY, item.spanX, item.spanY)) {
-            item.screenId = targetScreenId;
-            item.cellX = preferredCellX;
-            item.cellY = preferredCellY;
-            layout.addChild(item);
-            mItemsById.put(item.id, item);
-            return item;
+        if (preferredCellX >= 0 && preferredCellY >= 0) {
+            int clampedX = Math.max(0, Math.min(preferredCellX, mDeviceProfile.numColumns - item.spanX));
+            int clampedY = Math.max(0, Math.min(preferredCellY, mDeviceProfile.numRows - item.spanY));
+            if (layout.getOccupied().isRegionVacant(clampedX, clampedY, item.spanX, item.spanY)) {
+                item.screenId = targetScreenId;
+                item.cellX = clampedX;
+                item.cellY = clampedY;
+                layout.addChild(item);
+                mItemsById.put(item.id, item);
+                return item;
+            }
+            // Cell is occupied: attempt AOSP ReorderAlgorithm to push occupying items aside.
+            int[] center = new int[2];
+            layout.regionToCenterPoint(clampedX, clampedY, item.spanX, item.spanY, center);
+            ItemConfiguration solution = layout.calculateReorder(
+                    center[0], center[1], item.minSpanX, item.minSpanY, item.spanX, item.spanY, null);
+            if (solution != null && solution.isSolution) {
+                item.screenId = targetScreenId;
+                item.cellX = solution.cellX;
+                item.cellY = solution.cellY;
+                item.spanX = solution.spanX;
+                item.spanY = solution.spanY;
+                View addedView = layout.addChild(item);
+                layout.applySolution(solution, addedView);
+                mItemsById.put(item.id, item);
+                return item;
+            }
         }
 
         // Try vacant cell on preferred screen first, then remaining screens, else allocate new screen.
@@ -286,6 +396,12 @@ public class LauncherEngine {
         if (item == null || targetLayout == null) {
             return errorResponse("Invalid itemId or targetScreenId");
         }
+        if (isPinnedSmartspace(item)) {
+            Map<String, Object> blocked = new LinkedHashMap<>();
+            blocked.put("ok", true);
+            blocked.put("isSolution", false);
+            return blocked;
+        }
 
         View dragView = (item.screenId == targetScreenId) ? targetLayout.getViewByItemId(itemId) : null;
         ItemConfiguration solution = targetLayout.calculateReorder(
@@ -340,6 +456,11 @@ public class LauncherEngine {
         if (item == null || targetLayout == null) {
             return errorResponse("Invalid itemId or targetScreenId");
         }
+        if (isPinnedSmartspace(item)) {
+            Map<String, Object> state = getStateMap();
+            state.put("committed", false);
+            return state;
+        }
 
         int previousScreenId = item.screenId;
         CellLayout sourceLayout = mScreens.get(previousScreenId);
@@ -381,6 +502,11 @@ public class LauncherEngine {
         if (item == null || item.container != Favorites.CONTAINER_DESKTOP) {
             return errorResponse("Item not found on desktop");
         }
+        if (isPinnedSmartspace(item)) {
+            Map<String, Object> state = getStateMap();
+            state.put("resized", false);
+            return state;
+        }
         CellLayout layout = mScreens.get(item.screenId);
         View dragView = layout != null ? layout.getViewByItemId(itemId) : null;
         if (layout == null || dragView == null) {
@@ -406,12 +532,46 @@ public class LauncherEngine {
         return state;
     }
 
+    private static boolean isWidget(ItemInfo item) {
+        return item.itemType == Favorites.ITEM_TYPE_APPWIDGET
+                || item.itemType == Favorites.ITEM_TYPE_CUSTOM_APPWIDGET;
+    }
+
+    /**
+     * Handles dropping one icon onto another icon or folder:
+     * - If target is an existing FolderInfo, adds dragged into it.
+     * - If both are icons (non-folder, non-widget), creates a new FolderInfo at target's cell.
+     */
+    public synchronized FolderInfo dropOnItem(
+            int targetItemId, int draggedItemId, String defaultFolderTitle) {
+        ItemInfo target = mItemsById.get(targetItemId);
+        ItemInfo dragged = mItemsById.get(draggedItemId);
+        if (target == null || dragged == null || targetItemId == draggedItemId) {
+            return null;
+        }
+        if (isWidget(target) || isWidget(dragged) || dragged instanceof FolderInfo) {
+            return null;
+        }
+        if (target instanceof FolderInfo) {
+            addToFolder(target.id, dragged);
+            return (FolderInfo) target;
+        }
+        return createFolder(defaultFolderTitle, targetItemId, draggedItemId);
+    }
+
     public synchronized FolderInfo createFolder(
             String title, int targetItemId, int draggedItemId) {
         ItemInfo target = mItemsById.get(targetItemId);
         ItemInfo dragged = mItemsById.get(draggedItemId);
         if (target == null || dragged == null || targetItemId == draggedItemId) {
             return null;
+        }
+        if (isWidget(target) || isWidget(dragged) || dragged instanceof FolderInfo) {
+            return null;
+        }
+        if (target instanceof FolderInfo) {
+            addToFolder(target.id, dragged);
+            return (FolderInfo) target;
         }
 
         int screenId = target.screenId;
@@ -464,6 +624,16 @@ public class LauncherEngine {
             detachFromParent(child);
         }
         addChildToFolderInternal(folder, child);
+        return true;
+    }
+
+    public synchronized boolean renameFolder(int folderId, String newTitle) {
+        ItemInfo maybeFolder = mItemsById.get(folderId);
+        if (!(maybeFolder instanceof FolderInfo)) {
+            return false;
+        }
+        String trimmed = newTitle != null ? newTitle.trim() : "";
+        maybeFolder.title = trimmed.isEmpty() ? "Folder" : trimmed;
         return true;
     }
 
@@ -524,12 +694,15 @@ public class LauncherEngine {
                     return SimpleJson.stringify(res);
                 }
                 case "initGrid": {
+                    int countX = intArg(req, "countX", 4);
+                    int countY = intArg(req, "countY", 5);
+                    int defaultHotseat = countX >= 5 ? 5 : 4;
                     initGrid(
-                            intArg(req, "countX", 4),
-                            intArg(req, "countY", 5),
+                            countX,
+                            countY,
                             intArg(req, "cellWidth", 96),
                             intArg(req, "cellHeight", 110),
-                            intArg(req, "hotseatCount", 4));
+                            intArg(req, "hotseatCount", defaultHotseat));
                     return SimpleJson.stringify(getStateMap());
                 }
                 case "getState": {
@@ -572,6 +745,16 @@ public class LauncherEngine {
                             intArg(req, "spanX", 1),
                             intArg(req, "spanY", 1)));
                 }
+                case "dropOnItem": {
+                    int targetId = intArg(req, "targetItemId", -1);
+                    int draggedId = intArg(req, "draggedItemId", -1);
+                    String title = stringArg(req, "title", "Folder");
+                    FolderInfo folder = dropOnItem(targetId, draggedId, title);
+                    Map<String, Object> state = getStateMap();
+                    state.put("dropped", folder != null);
+                    state.put("folderId", folder != null ? folder.id : -1);
+                    return SimpleJson.stringify(state);
+                }
                 case "createFolder": {
                     String title = stringArg(req, "title", "Folder");
                     int targetId = intArg(req, "targetItemId", -1);
@@ -594,6 +777,14 @@ public class LauncherEngine {
                     boolean ok = child != null && addToFolder(folderId, child);
                     Map<String, Object> state = getStateMap();
                     state.put("addedToFolder", ok);
+                    return SimpleJson.stringify(state);
+                }
+                case "renameFolder": {
+                    boolean renamed = renameFolder(
+                            intArg(req, "folderId", -1),
+                            stringArg(req, "title", "Folder"));
+                    Map<String, Object> state = getStateMap();
+                    state.put("renamedFolder", renamed);
                     return SimpleJson.stringify(state);
                 }
                 case "addScreen": {

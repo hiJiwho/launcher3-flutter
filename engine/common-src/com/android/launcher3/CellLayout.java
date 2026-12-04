@@ -90,11 +90,22 @@ public class CellLayout {
         View view = new View(mContext);
         CellLayoutLayoutParams lp = new CellLayoutLayoutParams(
                 info.cellX, info.cellY, info.spanX, info.spanY);
+        if (isPinnedSmartspace(info)) {
+            lp.canReorder = false;
+        }
         view.setLayoutParams(lp);
         view.setTag(info);
         mChildren.add(view);
         mOccupied.markCells(info, true);
         return view;
+    }
+
+    private static boolean isPinnedSmartspace(ItemInfo info) {
+        if (info == null) {
+            return false;
+        }
+        return "widget://clock_weather".equals(info.url)
+                || "widget.clock_weather".equals(info.packageName);
     }
 
     public boolean removeChildByItemId(int itemId) {

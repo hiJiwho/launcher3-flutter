@@ -28,14 +28,21 @@ public class MainActivity extends FlutterActivity {
                         List<Map<String, Object>> apps = bridge.getInstalledApps();
                         result.success(apps);
                         break;
-                    case "launchApp":
+                    case "launchApp": {
                         String packageName = call.argument("packageName");
                         result.success(bridge.launchApp(packageName));
                         break;
-                    case "openUrl":
+                    }
+                    case "openAppInfo": {
+                        String packageName = call.argument("packageName");
+                        result.success(bridge.openAppInfo(packageName));
+                        break;
+                    }
+                    case "openUrl": {
                         String url = call.argument("url");
                         result.success(bridge.openUrl(url));
                         break;
+                    }
                     default:
                         result.notImplemented();
                         break;
