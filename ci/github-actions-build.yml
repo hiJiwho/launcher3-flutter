@@ -1,0 +1,148 @@
+name: Build Launcher3 Flutter (Android, macOS, Windows & AOSP Engine)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  engine-jvm:
+    name: AOSP Java/Kotlin Engine (JVM + Tests + Fat JAR)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify Verbatim AOSP Engine SHA-256 Checksums
+        working-directory: engine/aosp-src
+        run: sha256sum -c ../aosp-checksums.sha256
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
+
+      - name: Build & Test AOSP Engine
+        working-directory: engine
+        run: gradle test fatJar --no-daemon
+
+      - name: Run Engine Self-Test
+        run: java -jar engine/build/libs/launcher3-engine.jar --self-test
+
+      - name: Upload Engine JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher3-engine-jar
+          path: engine/build/libs/launcher3-engine.jar
+
+  flutter-verify:
+    name: Flutter Analyze & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  build-android:
+    name: Build Android APK (with Verbatim AOSP Engine)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - run: flutter pub get
+      - run: flutter build apk --release
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher3-flutter-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+  build-macos:
+    name: Build macOS App (with AOSP Engine JAR)
+    needs: engine-jvm
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Download Engine JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: launcher3-engine-jar
+          path: engine/build/libs
+
+      - run: flutter pub get
+      - run: flutter build macos --release
+
+      - name: Bundle Engine JAR inside macOS .app
+        run: |
+          cp engine/build/libs/launcher3-engine.jar build/macos/Build/Products/Release/launcher3_app.app/Contents/Resources/
+          ditto -c -k --keepParent build/macos/Build/Products/Release/launcher3_app.app launcher3-flutter-macos.zip
+
+      - name: Upload macOS Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher3-flutter-macos
+          path: launcher3-flutter-macos.zip
+
+  build-windows:
+    name: Build Windows App (with AOSP Engine JAR)
+    needs: engine-jvm
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Download Engine JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: launcher3-engine-jar
+          path: engine/build/libs
+
+      - run: flutter pub get
+      - run: flutter build windows --release
+
+      - name: Bundle Engine JAR with Windows Release
+        shell: pwsh
+        run: |
+          Copy-Item engine/build/libs/launcher3-engine.jar build/windows/x64/runner/Release/launcher3-engine.jar
+
+      - name: Upload Windows Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher3-flutter-windows
+          path: build/windows/x64/runner/Release/
