@@ -19,6 +19,7 @@ class LauncherIcon extends StatelessWidget {
     this.showLabel = true,
     this.iconSize = 54,
     this.labelFontSize = 13,
+    this.drawablePadding = AospThemeTokens.iconDrawablePadding,
     this.labelColor = Colors.white,
     this.showNotificationDots = true,
     this.isFolderDropTarget = false,
@@ -32,6 +33,7 @@ class LauncherIcon extends StatelessWidget {
   final bool showLabel;
   final double iconSize;
   final double labelFontSize;
+  final double drawablePadding;
   final Color labelColor;
   final bool showNotificationDots;
   final bool isFolderDropTarget;
@@ -42,7 +44,7 @@ class LauncherIcon extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final labelReserve = showLabel
-            ? (AospThemeTokens.iconDrawablePadding + labelFontSize + 6.0)
+            ? (drawablePadding + (labelFontSize * 1.25).ceilToDouble() + 8.0)
             : 4.0;
         var effectiveIconSize = constraints.hasBoundedHeight
             ? (constraints.maxHeight - labelReserve).clamp(28.0, iconSize)
@@ -105,8 +107,8 @@ class LauncherIcon extends StatelessWidget {
                           top: 0,
                           right: 0,
                           child: Container(
-                            width: 12,
-                            height: 12,
+                            width: 12 * (effectiveIconSize / 54.0).clamp(1.0, 2.5),
+                            height: 12 * (effectiveIconSize / 54.0).clamp(1.0, 2.5),
                             decoration: BoxDecoration(
                               color: isDarkSurface
                                   ? AospThemeTokens.notificationDotDark
@@ -116,7 +118,7 @@ class LauncherIcon extends StatelessWidget {
                                 color: isDarkSurface
                                     ? AospThemeTokens.systemSurfaceDark
                                     : AospThemeTokens.systemSurfaceLight,
-                                width: 1.5,
+                                width: 1.5 * (effectiveIconSize / 54.0).clamp(1.0, 2.0),
                               ),
                             ),
                           ),
@@ -124,7 +126,7 @@ class LauncherIcon extends StatelessWidget {
                     ],
                   ),
                   if (showLabel) ...[
-                    const SizedBox(height: AospThemeTokens.iconDrawablePadding),
+                    SizedBox(height: drawablePadding),
                     Text(
                       item.title,
                       maxLines: 1,

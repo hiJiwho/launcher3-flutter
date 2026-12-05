@@ -81,52 +81,54 @@ class _FolderDialogState extends State<FolderDialog> {
     final bg = widget.settings.folderBackground;
     final fg = widget.settings.folderText;
     final hint = widget.settings.folderHint;
-    final folderTextSize = widget.settings.iconTextSize * 1.14;
+    final s = widget.settings.displayScale;
+    final folderTextSize = widget.settings.scaledIconTextSize * 1.14;
 
-    const cellWidth = 84.0;
-    const cellHeight = 96.0;
-    const borderSpace = 16.0;
+    final cellWidth = 84.0 * s;
+    final cellHeight = 96.0 * s;
+    final borderSpace = 16.0 * s;
 
     final visibleRows = children.isEmpty
         ? 1
         : ((children.length.clamp(1, itemsPerPage) + columns - 1) ~/ columns)
             .clamp(1, rows);
-    final gridWidth = columns * cellWidth + (columns - 1) * borderSpace + 32;
+    final gridWidth =
+        columns * cellWidth + (columns - 1) * borderSpace + 32 * s;
     final gridHeight =
-        visibleRows * cellHeight + (visibleRows - 1) * borderSpace + 12;
+        visibleRows * cellHeight + (visibleRows - 1) * borderSpace + 12 * s;
 
     return PopScope(
       onPopInvokedWithResult: (_, _) => _commitNameIfChanged(),
       child: Dialog(
         backgroundColor: bg,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        insetPadding: EdgeInsets.symmetric(horizontal: 24 * s, vertical: 32 * s),
         shape: RoundedRectangleBorder(
           borderRadius:
-              BorderRadius.circular(AospThemeTokens.folderCornerRadius),
+              BorderRadius.circular(AospThemeTokens.folderCornerRadius * s),
         ),
         elevation: 8,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: gridWidth.clamp(248.0, 360.0),
-            maxHeight: 460,
+            maxWidth: gridWidth.clamp(248.0 * s, 400.0 * s),
+            maxHeight: 460.0 * s,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 20, 8, 4),
+                padding: EdgeInsets.fromLTRB(8 * s, 20 * s, 8 * s, 4 * s),
                 child: children.isEmpty
                     ? SizedBox(
-                        height: 112,
+                        height: 112 * s,
                         child: Center(
                           child: Text(
                             'Folder',
-                            style: TextStyle(color: hint, fontSize: 14),
+                            style: TextStyle(color: hint, fontSize: 14 * s),
                           ),
                         ),
                       )
                     : SizedBox(
-                        height: gridHeight.clamp(100.0, 340.0),
+                        height: gridHeight.clamp(100.0 * s, 340.0 * s),
                         child: PageView.builder(
                           controller: _pageController,
                           itemCount: pageCount,
@@ -139,9 +141,9 @@ class _FolderDialogState extends State<FolderDialog> {
                             final pageItems = children.sublist(start, end);
                             return GridView.builder(
                               physics: const NeverScrollableScrollPhysics(),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 8 * s,
+                                vertical: 4 * s,
                               ),
                               gridDelegate:
                                   SliverGridDelegateWithFixedCrossAxisCount(
@@ -155,8 +157,9 @@ class _FolderDialogState extends State<FolderDialog> {
                                 final child = pageItems[index];
                                 return LauncherIcon(
                                   item: child,
-                                  iconSize: 52,
-                                  labelFontSize: 12,
+                                  iconSize: 52 * s,
+                                  labelFontSize: 12 * s,
+                                  drawablePadding: 6 * s,
                                   labelColor: fg,
                                   showNotificationDots:
                                       widget.showNotificationDots,
@@ -180,17 +183,17 @@ class _FolderDialogState extends State<FolderDialog> {
               ),
               if (pageCount > 1)
                 Padding(
-                  padding: const EdgeInsets.only(top: 4),
+                  padding: EdgeInsets.only(top: 4 * s),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       for (var i = 0; i < pageCount; i++)
                         Container(
-                          width: i == _pageIndex ? 8 : 6,
-                          height: 6,
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          width: (i == _pageIndex ? 8 : 6) * s,
+                          height: 6 * s,
+                          margin: EdgeInsets.symmetric(horizontal: 4 * s),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(3),
+                            borderRadius: BorderRadius.circular(3 * s),
                             color: i == _pageIndex
                                 ? fg
                                 : hint.withValues(alpha: 0.45),
@@ -201,9 +204,9 @@ class _FolderDialogState extends State<FolderDialog> {
                 ),
               // Exact AOSP folder_footer (height 56dp, horizontal padding 20dp)
               SizedBox(
-                height: 56,
+                height: 56 * s,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  padding: EdgeInsets.symmetric(horizontal: 20 * s),
                   child: Center(
                     child: TextField(
                       key: const Key('folder_name_edit_field'),
@@ -221,7 +224,7 @@ class _FolderDialogState extends State<FolderDialog> {
                         hintText: 'Edit Name',
                         hintStyle: TextStyle(color: hint),
                         isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                        contentPadding: EdgeInsets.symmetric(vertical: 8 * s),
                       ),
                       onSubmitted: (_) => _commitNameIfChanged(),
                     ),

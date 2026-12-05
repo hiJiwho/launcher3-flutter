@@ -155,17 +155,48 @@ abstract final class AospThemeTokens {
   static const double allAppsCellHeight = 104.0;
   static const double allAppsBorderSpace = 16.0;
   static const double cellLayoutPadding = 10.77;
+  static const double landscapeCellLayoutPadding = 16.0;
   static const double dynamicGridCellBorderSpacing = 16.0;
   static const double iconDrawablePadding = 7.0;
+  static const double landscapeIconDrawablePadding = 4.0;
   static const double sheetHandleWidth = 32.0;
   static const double sheetHandleHeight = 4.0;
   static const double popupWidth = 216.0;
   static const double popupRowHeight = 52.0;
 
-  // Responsive viewport framing on wide desktop/browser screens:
-  // Keeps authentic Android AOSP phone/tablet proportions without stretching.
+  // Vertical-bar / Tablet landscape AOSP dimens (DeviceProfile.java, Hotseat.java,
+  // values-land, values-sw600dp, values-sw720dp)
+  static const double verticalHotseatWidth = 96.0;
+  static const double verticalHotseatSidePadding = 16.0;
+  static const double verticalHotseatEdgePadding = 24.0;
+  static const double landscapeWorkspaceLeftPadding = 24.0;
+  static const double tabletAllAppsMaxWidthLandscape = 868.0;
+  static const double tabletAllAppsMaxWidthPortrait = 648.0;
+  static const Color tabletScrimColor = Color(0x52000000);
+  static const Color twoPaneSelectedHeaderLight = Color(0xFFC2E7FF);
+  static const Color twoPaneSelectedHeaderDark = Color(0xFF004A77);
+
+  // Spring-loaded & state transition scales (SpringLoadedState.java, AllAppsState.java)
+  static const double springLoadedScale = 0.80;
+  static const double allAppsWorkspaceScale = 0.97;
+  static const Duration folderExpandDuration = Duration(milliseconds: 200);
+
+  // Phone portrait framing cap (used only in portrait phone mode)
   static const double desktopWorkspaceMaxWidth = 440.0;
   static const double desktopBottomBarMaxWidth = 440.0;
+
+  /// Smooth display scale factor for high-resolution desktop/FHD/4K viewports:
+  /// - Phone (412×915), Tablet (1024×768), Laptop (1280×800): 1.0
+  /// - FHD (1920×1080): 1.20
+  /// - 4K (3840×2160): 2.40
+  static double computeDisplayScale(Size size) {
+    if (size.width <= size.height || size.width < 1440.0) {
+      return 1.0;
+    }
+    final scaleW = size.width / 1440.0;
+    final scaleH = size.height / 900.0;
+    return (scaleW < scaleH ? scaleW : scaleH).clamp(1.0, 2.5);
+  }
 
   // Exact BaseIcon.Workspace.Shadows text shadows for white workspace labels.
   static const List<Shadow> workspaceLabelShadows = [
@@ -182,12 +213,14 @@ class LauncherVisualSettings {
     this.isDarkSurface = true,
     this.gridColumns = 4,
     this.gridRows = 5,
+    this.displayScale = 1.0,
   });
 
   final AospWallpaperPreset wallpaper;
   final bool isDarkSurface;
   final int gridColumns;
   final int gridRows;
+  final double displayScale;
 
   Color get surfaceColor => isDarkSurface
       ? AospThemeTokens.systemSurfaceDark
@@ -309,20 +342,33 @@ class LauncherVisualSettings {
       ? AospThemeTokens.widgetPickerAddButtonTextDark
       : AospThemeTokens.widgetPickerAddButtonTextLight;
 
-  double get iconSize => gridColumns >= 5 ? 56.0 : 54.0;
+  Color get twoPaneSelectedHeader => isDarkSurface
+      ? AospThemeTokens.twoPaneSelectedHeaderDark
+      : AospThemeTokens.twoPaneSelectedHeaderLight;
+
+  double get iconSize {
+    if (gridColumns >= 6) return 58.0;
+    if (gridColumns >= 5) return 56.0;
+    return 54.0;
+  }
+
   double get iconTextSize => gridColumns >= 5 ? 14.0 : 13.0;
+  double get scaledIconSize => iconSize * displayScale;
+  double get scaledIconTextSize => iconTextSize * displayScale;
 
   LauncherVisualSettings copyWith({
     AospWallpaperPreset? wallpaper,
     bool? isDarkSurface,
     int? gridColumns,
     int? gridRows,
+    double? displayScale,
   }) {
     return LauncherVisualSettings(
       wallpaper: wallpaper ?? this.wallpaper,
       isDarkSurface: isDarkSurface ?? this.isDarkSurface,
       gridColumns: gridColumns ?? this.gridColumns,
       gridRows: gridRows ?? this.gridRows,
+      displayScale: displayScale ?? this.displayScale,
     );
   }
 }

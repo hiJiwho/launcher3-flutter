@@ -32,6 +32,7 @@ class AllAppsDrawer extends StatefulWidget {
     this.showSuggestions = true,
     this.showNotificationDots = true,
     this.autoFocusSearch = false,
+    this.isTabletLayout,
   });
 
   final List<LauncherItem> apps;
@@ -45,6 +46,7 @@ class AllAppsDrawer extends StatefulWidget {
   final bool showSuggestions;
   final bool showNotificationDots;
   final bool autoFocusSearch;
+  final bool? isTabletLayout;
 
   @override
   State<AllAppsDrawer> createState() => _AllAppsDrawerState();
@@ -137,6 +139,7 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
     List<LauncherItem> filtered,
     int columns,
     bool hasHeader,
+    double cellHeight,
   ) {
     final clamped = fraction.clamp(0.0, 1.0);
     if (filtered.isEmpty) return;
@@ -157,11 +160,10 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
     if (_scrollController.hasClients) {
       final maxExtent = _scrollController.position.maxScrollExtent;
       if (maxExtent > 0) {
-        final headerHeight = hasHeader ? 124.0 : 0.0;
+        final headerHeight = hasHeader ? (cellHeight + 24.0) : 0.0;
         final rowIndex = targetIndex ~/ columns;
         final targetOffset =
-            (headerHeight + rowIndex * AospThemeTokens.allAppsCellHeight)
-                .clamp(0.0, maxExtent);
+            (headerHeight + rowIndex * cellHeight).clamp(0.0, maxExtent);
         _scrollController.jumpTo(targetOffset);
       }
     }
@@ -198,8 +200,31 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
 
   @override
   Widget build(BuildContext context) {
+    final screenSize = MediaQuery.sizeOf(context);
+    final s = AospThemeTokens.computeDisplayScale(screenSize);
+    final isTablet = widget.isTabletLayout ?? (screenSize.width >= 600);
+    final isLandscapeTablet = isTablet && screenSize.width > screenSize.height;
+    final targetMaxW = isLandscapeTablet
+        ? AospThemeTokens.tabletAllAppsMaxWidthLandscape * s
+        : AospThemeTokens.tabletAllAppsMaxWidthPortrait * s;
+    final sheetMaxWidth = isTablet
+        ? targetMaxW.clamp(
+            320.0,
+            (screenSize.width - 48.0 * s).clamp(320.0, 2400.0),
+          )
+        : AospThemeTokens.desktopWorkspaceMaxWidth;
+
     final filtered = _filterApps();
-    final columns = widget.settings.gridColumns.clamp(4, 5);
+    final columns = isTablet ? 6 : widget.settings.gridColumns.clamp(4, 5);
+    final cellHeight =
+        isTablet ? 118.0 * s : AospThemeTokens.allAppsCellHeight;
+    final tileIconSize = isTablet ? 60.0 * s : widget.settings.iconSize;
+    final tileFontSize = isTablet ? 14.0 * s : widget.settings.iconTextSize;
+    final horizontalPad = isTablet ? 24.0 * s : 16.0;
+    final gridCrossSpacing = isTablet ? 16.0 * s : 8.0;
+    final gridMainSpacing = isTablet ? 12.0 * s : 4.0;
+    final searchHeight = AospThemeTokens.allAppsSearchBarHeight * s;
+
     final showPredicted = _query.trim().isEmpty && widget.showSuggestions;
     final predictedSource = widget.predictedApps ?? widget.apps;
     final predictedRow = showPredicted
@@ -219,106 +244,121 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
 
     return Theme(
       data: localTheme,
-      child: Material(
-        color: Colors.transparent,
-        child: Container(
-          decoration: BoxDecoration(
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: sheetMaxWidth),
+          child: Material(
+            key: isTablet
+                ? const Key('all_apps_tablet_sheet')
+                : const Key('all_apps_phone_sheet'),
             color: widget.settings.allAppsScrim,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(AospThemeTokens.dialogCornerRadius),
+            elevation: isTablet ? 8 : 0,
+            shadowColor: Colors.black54,
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(AospThemeTokens.dialogCornerRadius * s),
             ),
-          ),
-          child: SafeArea(
-            bottom: true,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AospThemeTokens.desktopWorkspaceMaxWidth,
-                ),
-                child: Column(
-                  children: [
-                    // Top drag handle with swipe-down dismissal
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _dismissDrawer,
-                      onVerticalDragEnd: (details) {
-                        if ((details.primaryVelocity ?? 0) > 260) {
-                          _dismissDrawer();
-                        }
-                      },
+            clipBehavior: Clip.antiAlias,
+            child: SafeArea(
+              top: false,
+              bottom: true,
+              child: Column(
+                children: [
+                  // Top drag handle with swipe-down dismissal
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _dismissDrawer,
+                    onVerticalDragEnd: (details) {
+                      if ((details.primaryVelocity ?? 0) > 260) {
+                        _dismissDrawer();
+                      }
+                    },
+                    child: Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.symmetric(vertical: 14 * s),
+                      alignment: Alignment.center,
                       child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        alignment: Alignment.center,
-                        child: Container(
-                          width: AospThemeTokens.sheetHandleWidth,
-                          height: AospThemeTokens.sheetHandleHeight,
-                          decoration: BoxDecoration(
-                            color: handleColor,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
+                        width: AospThemeTokens.sheetHandleWidth * s,
+                        height: AospThemeTokens.sheetHandleHeight * s,
+                        decoration: BoxDecoration(
+                          color: handleColor,
+                          borderRadius: BorderRadius.circular(2 * s),
                         ),
                       ),
                     ),
+                  ),
                   // Exact AOSP search_container_all_apps.xml: 48dp pill
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: SizedBox(
-                      height: AospThemeTokens.allAppsSearchBarHeight,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: widget.settings.popupColorPrimary,
-                          borderRadius: BorderRadius.circular(200),
-                          border: Border.all(
-                            color: widget.settings.outlineVariant
-                                .withValues(alpha: 0.45),
-                            width: 0.5,
-                          ),
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPad,
+                      0,
+                      horizontalPad,
+                      12 * s,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: isTablet ? 520.0 * s : double.infinity,
                         ),
-                        child: TextField(
-                          key: const Key('all_apps_search_field'),
-                          controller: _searchController,
-                          autofocus: widget.autoFocusSearch,
-                          onChanged: (value) => setState(() {
-                            _query = value;
-                            _scrubLetter = null;
-                          }),
-                          textAlignVertical: TextAlignVertical.center,
-                          style: TextStyle(
-                            color: widget.settings.onSurface,
-                            fontSize: 16,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Search apps',
-                            hintStyle: TextStyle(
-                              color: widget.settings.onSurfaceVariant,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w400,
+                        child: SizedBox(
+                          height: searchHeight,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: widget.settings.popupColorPrimary,
+                              borderRadius: BorderRadius.circular(200),
+                              border: Border.all(
+                                color: widget.settings.outlineVariant
+                                    .withValues(alpha: 0.45),
+                                width: 0.5,
+                              ),
                             ),
-                            prefixIcon: Icon(
-                              Icons.search_rounded,
-                              size: 20,
-                              color: widget.settings.onSurfaceVariant,
-                            ),
-                            suffixIcon: _query.isNotEmpty
-                                ? IconButton(
-                                    key: const Key('all_apps_search_clear'),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() => _query = '');
-                                    },
-                                    icon: Icon(
-                                      Icons.close_rounded,
-                                      size: 20,
-                                      color: widget.settings.onSurfaceVariant,
-                                    ),
-                                  )
-                                : null,
-                            border: InputBorder.none,
-                            isCollapsed: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
+                            child: TextField(
+                              key: const Key('all_apps_search_field'),
+                              controller: _searchController,
+                              autofocus: widget.autoFocusSearch,
+                              onChanged: (value) => setState(() {
+                                _query = value;
+                                _scrubLetter = null;
+                              }),
+                              textAlignVertical: TextAlignVertical.center,
+                              style: TextStyle(
+                                color: widget.settings.onSurface,
+                                fontSize: 16 * s,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: 'Search apps',
+                                hintStyle: TextStyle(
+                                  color: widget.settings.onSurfaceVariant,
+                                  fontSize: 16 * s,
+                                  fontWeight: FontWeight.w400,
+                                ),
+                                prefixIcon: Icon(
+                                  Icons.search_rounded,
+                                  size: 20 * s,
+                                  color: widget.settings.onSurfaceVariant,
+                                ),
+                                suffixIcon: _query.isNotEmpty
+                                    ? IconButton(
+                                        key: const Key('all_apps_search_clear'),
+                                        onPressed: () {
+                                          _searchController.clear();
+                                          setState(() => _query = '');
+                                        },
+                                        icon: Icon(
+                                          Icons.close_rounded,
+                                          size: 20 * s,
+                                          color:
+                                              widget.settings.onSurfaceVariant,
+                                        ),
+                                      )
+                                    : null,
+                                border: InputBorder.none,
+                                isCollapsed: true,
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 16 * s,
+                                  vertical: 12 * s,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -368,10 +408,10 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
                                             key: const Key(
                                               'all_apps_prediction_row',
                                             ),
-                                            padding: const EdgeInsets.fromLTRB(
-                                              16,
+                                            padding: EdgeInsets.fromLTRB(
+                                              horizontalPad,
                                               8,
-                                              24,
+                                              horizontalPad + 12,
                                               8,
                                             ),
                                             child: Row(
@@ -379,11 +419,12 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
                                                 for (final item in predictedRow)
                                                   Expanded(
                                                     child: SizedBox(
-                                                      height: AospThemeTokens
-                                                          .allAppsCellHeight,
+                                                      height: cellHeight,
                                                       child: _buildAppTile(
                                                         item,
                                                         isPredicted: true,
+                                                        iconSize: tileIconSize,
+                                                        fontSize: tileFontSize,
                                                       ),
                                                     ),
                                                   ),
@@ -418,24 +459,25 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
                                         ),
                                       ],
                                       SliverPadding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          16,
+                                        padding: EdgeInsets.fromLTRB(
+                                          horizontalPad,
                                           8,
-                                          24,
+                                          horizontalPad + 12,
                                           24,
                                         ),
                                         sliver: SliverGrid(
                                           gridDelegate:
                                               SliverGridDelegateWithFixedCrossAxisCount(
                                             crossAxisCount: columns,
-                                            mainAxisExtent: AospThemeTokens
-                                                .allAppsCellHeight,
-                                            crossAxisSpacing: 8,
-                                            mainAxisSpacing: 4,
+                                            mainAxisExtent: cellHeight,
+                                            crossAxisSpacing: gridCrossSpacing,
+                                            mainAxisSpacing: gridMainSpacing,
                                           ),
                                           delegate: SliverChildBuilderDelegate(
                                             (context, index) => _buildAppTile(
                                               filtered[index],
+                                              iconSize: tileIconSize,
+                                              fontSize: tileFontSize,
                                             ),
                                             childCount: filtered.length,
                                           ),
@@ -450,11 +492,12 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
                           Positioned(
                             top: 8,
                             bottom: 16,
-                            right: 4,
+                            right: isTablet ? 8 : 4,
                             child: _buildFastScrollerTrack(
                               filtered: filtered,
                               columns: columns,
                               hasHeader: predictedRow.isNotEmpty,
+                              cellHeight: cellHeight,
                             ),
                           ),
                         // AOSP FastScrollerPopup letter bubble (75dp × 62dp, 32sp, 3dp elevation)
@@ -471,7 +514,7 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
                                   return Stack(
                                     children: [
                                       Positioned(
-                                        right: 30,
+                                        right: isTablet ? 36 : 30,
                                         top: topOffset,
                                         child: AnimatedOpacity(
                                           opacity:
@@ -526,15 +569,21 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
           ),
         ),
       ),
-    ),
     );
   }
 
-  Widget _buildAppTile(LauncherItem item, {bool isPredicted = false}) {
+  Widget _buildAppTile(
+    LauncherItem item, {
+    bool isPredicted = false,
+    required double iconSize,
+    required double fontSize,
+  }) {
     return _AllAppsDraggableTile(
       key: ValueKey('all_apps_${isPredicted ? 'pred_' : ''}${item.id}_${item.title}'),
       item: item,
       settings: widget.settings,
+      iconSize: iconSize,
+      labelFontSize: fontSize,
       showNotificationDots: widget.showNotificationDots,
       onTap: () {
         _dismissDrawer();
@@ -549,6 +598,7 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
     required List<LauncherItem> filtered,
     required int columns,
     required bool hasHeader,
+    required double cellHeight,
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -561,7 +611,7 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
 
         void handleLocalY(double localY) {
           final f = (localY / trackHeight).clamp(0.0, 1.0);
-          _scrollToFraction(f, filtered, columns, hasHeader);
+          _scrollToFraction(f, filtered, columns, hasHeader, cellHeight);
         }
 
         return GestureDetector(
@@ -628,6 +678,8 @@ class _AllAppsDraggableTile extends StatefulWidget {
     super.key,
     required this.item,
     required this.settings,
+    required this.iconSize,
+    required this.labelFontSize,
     required this.showNotificationDots,
     required this.onTap,
     required this.onStartDragToHome,
@@ -636,6 +688,8 @@ class _AllAppsDraggableTile extends StatefulWidget {
 
   final LauncherItem item;
   final LauncherVisualSettings settings;
+  final double iconSize;
+  final double labelFontSize;
   final bool showNotificationDots;
   final VoidCallback onTap;
   final void Function(LauncherItem app, Offset globalPos)? onStartDragToHome;
@@ -756,8 +810,8 @@ class _AllAppsDraggableTileState extends State<_AllAppsDraggableTile> {
           child: LauncherIcon(
             item: widget.item,
             labelColor: widget.settings.onSurface,
-            iconSize: widget.settings.iconSize,
-            labelFontSize: widget.settings.iconTextSize,
+            iconSize: widget.iconSize,
+            labelFontSize: widget.labelFontSize,
             showNotificationDots: widget.showNotificationDots,
             isDarkSurface: widget.settings.isDarkSurface,
             onTap: () {

@@ -52,9 +52,133 @@ void main() {
     expect(find.text('Files'), findsOneWidget);
 
     // Exact AOSP QSB Search Pill (no fake all-apps button)
+    expect(find.byKey(const Key('horizontal_hotseat')), findsOneWidget);
+    expect(find.byKey(const Key('vertical_hotseat')), findsNothing);
     expect(find.byKey(const Key('qsb_search_bar')), findsOneWidget);
     expect(find.text('Search'), findsOneWidget);
     expect(find.byKey(const Key('open_all_apps_button')), findsNothing);
+  });
+
+  testWidgets(
+      'Tablet/Desktop 1280x800 uses right-edge vertical hotseat, 6x5 wide grid, floating All Apps, and 2-pane Widgets',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final engine = LauncherEngineClient(enableProcessSpawn: false);
+    await tester.pumpWidget(
+      buildTestApp(engine: engine, surfaceSize: const Size(1280, 800)),
+    );
+    await tester.pumpAndSettle();
+
+    // Right-edge vertical hotseat + 6x5 workspace grid
+    expect(find.byKey(const Key('vertical_hotseat')), findsOneWidget);
+    expect(find.byKey(const Key('horizontal_hotseat')), findsNothing);
+    final hotseatRect = tester.getRect(find.byKey(const Key('vertical_hotseat')));
+    expect(hotseatRect.right, closeTo(1280, 12));
+    expect(hotseatRect.height, greaterThan(400));
+
+    final grid = tester.widget<WorkspaceGrid>(find.byType(WorkspaceGrid).first);
+    expect(grid.countX, 6);
+    expect(grid.countY, 5);
+
+    // Floating tablet All Apps sheet
+    await tester.tap(find.byKey(const Key('qsb_search_bar')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_tablet_sheet')), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    // Two-pane Widgets Picker
+    await tester.longPressAt(const Offset(600, 300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home_option_widgets')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('widgets_two_pane_layout')), findsOneWidget);
+    expect(find.byKey(const Key('widgets_left_pane')), findsOneWidget);
+    expect(find.byKey(const Key('widgets_right_pane')), findsOneWidget);
+  });
+
+  testWidgets(
+      'Live resize portrait 412x915 <-> landscape 1280x800 preserves all items and toggles vertical hotseat',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final engine = LauncherEngineClient(enableProcessSpawn: false);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: HomeScreen(
+          engineClient: engine,
+          fixedClock: DateTime(2026, 12, 4, 9, 41),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('horizontal_hotseat')), findsOneWidget);
+    expect(find.text('Photos'), findsOneWidget);
+    expect(find.text('Google'), findsOneWidget);
+
+    // Resize live to 1280x800 landscape
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('vertical_hotseat')), findsOneWidget);
+    expect(find.text('Photos'), findsOneWidget);
+    expect(find.text('Google'), findsOneWidget);
+    expect(find.text('Files'), findsOneWidget);
+
+    // Resize live back to 412x915 portrait
+    tester.view.physicalSize = const Size(412, 915);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('horizontal_hotseat')), findsOneWidget);
+    expect(find.text('Photos'), findsOneWidget);
+    expect(find.text('Google'), findsOneWidget);
+    expect(find.text('Files'), findsOneWidget);
+  });
+
+  testWidgets(
+      'FHD 1920x1080 and 4K 3840x2160 render vertical hotseat, 6x5 grid, and floating sheets with zero overflow',
+      (WidgetTester tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1.0;
+
+    for (final size in const [Size(1920, 1080), Size(3840, 2160)]) {
+      tester.view.physicalSize = size;
+      final engine = LauncherEngineClient(enableProcessSpawn: false);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(size),
+          theme: ThemeData.dark(),
+          home: MediaQuery(
+            data: MediaQueryData(size: size),
+            child: HomeScreen(
+              engineClient: engine,
+              fixedClock: DateTime(2026, 12, 4, 9, 41),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('vertical_hotseat')), findsOneWidget);
+      final grid =
+          tester.widget<WorkspaceGrid>(find.byType(WorkspaceGrid).first);
+      expect(grid.countX, 6);
+      expect(grid.countY, 5);
+
+      await tester.tap(find.byKey(const Key('qsb_search_bar')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('all_apps_tablet_sheet')), findsOneWidget);
+    }
   });
 
   testWidgets('Folder dialog opens Google folder and supports inline AOSP rename',

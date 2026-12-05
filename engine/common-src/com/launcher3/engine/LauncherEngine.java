@@ -52,13 +52,26 @@ public class LauncherEngine {
 
     public synchronized void initGrid(
             int countX, int countY, int cellWidth, int cellHeight, int hotseatCount) {
+        initGrid(countX, countY, cellWidth, cellHeight, hotseatCount, false);
+    }
+
+    public synchronized void initGrid(
+            int countX,
+            int countY,
+            int cellWidth,
+            int cellHeight,
+            int hotseatCount,
+            boolean hasVerticalHotseat) {
         int safeX = Math.max(2, countX);
         int safeY = Math.max(2, countY);
         int safeHotseat = Math.max(2, hotseatCount);
+        int folderCols = safeX >= 6 ? 3 : 4;
+        int folderRows = safeX >= 6 ? 3 : (safeX >= 5 ? 4 : 3);
         mCellWidth = Math.max(24, cellWidth);
         mCellHeight = Math.max(24, cellHeight);
-        mDeviceProfile = new DeviceProfile(safeX, safeY, 4, 4, safeHotseat);
-        mCellPosMapper = new CellPosMapper(false, mDeviceProfile.numShownHotseatIcons);
+        mDeviceProfile = new DeviceProfile(
+                safeX, safeY, folderCols, folderRows, safeHotseat, hasVerticalHotseat);
+        mCellPosMapper = new CellPosMapper(hasVerticalHotseat, mDeviceProfile.numShownHotseatIcons);
 
         if (mScreenOrder.isEmpty()) {
             int firstScreen = mNextScreenId++;
@@ -114,6 +127,9 @@ public class LauncherEngine {
                         item.cellX = 0;
                         item.cellY = 0;
                     }
+                }
+                if (item instanceof FolderInfo) {
+                    organizeFolder((FolderInfo) item);
                 }
                 layout.addChild(item);
             }
@@ -218,50 +234,78 @@ public class LauncherEngine {
     }
 
     /**
-     * Synchronizes Hotseat count with grid profile (AOSP default_workspace_4x4 = 4 icons,
-     * default_workspace_5x5 = 5 icons inserting Maps at slot 2).
+     * Synchronizes Hotseat count with grid profile (AOSP 4x4/4x5 = 4 icons,
+     * 5x5 = 5 icons inserting Maps, 6x5 = 6 icons inserting Gmail + Maps)
+     * and maps each slot via verbatim AOSP CellPosMapper(hasVerticalHotseat, numHotseat).
      */
     private void syncHotseatCount(int targetHotseatCount) {
-        if (targetHotseatCount >= 5 && mHotseatItems.size() < 5) {
-            boolean hasMaps = false;
-            for (ItemInfo item : mHotseatItems) {
-                if ("com.google.android.apps.maps".equals(item.packageName)) {
-                    hasMaps = true;
-                    break;
-                }
-            }
-            if (!hasMaps) {
-                ItemInfo maps = makeApp(
-                        "Maps", "com.google.android.apps.maps", "https://maps.google.com", 0xFF34A853);
-                maps.id = mNextItemId++;
-                maps.container = Favorites.CONTAINER_HOTSEAT;
-                int insertAt = Math.min(2, mHotseatItems.size());
-                mHotseatItems.add(insertAt, maps);
-                mItemsById.put(maps.id, maps);
-            }
-        } else if (targetHotseatCount <= 4 && mHotseatItems.size() > targetHotseatCount) {
-            ItemInfo toRemove = null;
-            for (ItemInfo item : mHotseatItems) {
-                if ("com.google.android.apps.maps".equals(item.packageName)) {
-                    toRemove = item;
-                    break;
-                }
-            }
-            if (toRemove == null) {
-                toRemove = mHotseatItems.get(mHotseatItems.size() - 1);
-            }
-            mHotseatItems.remove(toRemove);
-            mItemsById.remove(toRemove.id);
+        if (targetHotseatCount >= 5) {
+            ensureHotseatApp(
+                    "Maps",
+                    "com.google.android.apps.maps",
+                    "https://maps.google.com",
+                    0xFF34A853,
+                    2);
+        }
+        if (targetHotseatCount >= 6) {
+            ensureHotseatApp(
+                    "Gmail",
+                    "com.google.android.gm",
+                    "https://mail.google.com",
+                    0xFFEA4335,
+                    2);
         }
 
-        for (int i = 0; i < mHotseatItems.size(); i++) {
-            ItemInfo item = mHotseatItems.get(i);
+        if (targetHotseatCount < 6 && mHotseatItems.size() > targetHotseatCount) {
+            removeHotseatAppByPackage("com.google.android.gm");
+        }
+        if (targetHotseatCount < 5 && mHotseatItems.size() > targetHotseatCount) {
+            removeHotseatAppByPackage("com.google.android.apps.maps");
+        }
+        while (mHotseatItems.size() > targetHotseatCount) {
+            ItemInfo removed = mHotseatItems.remove(mHotseatItems.size() - 1);
+            mItemsById.remove(removed.id);
+        }
+
+        int numHotseat = mHotseatItems.size();
+        boolean vertical = mDeviceProfile.isVerticalBarLayout();
+        mCellPosMapper = new CellPosMapper(vertical, numHotseat);
+        for (int rank = 0; rank < numHotseat; rank++) {
+            ItemInfo item = mHotseatItems.get(rank);
+            int presenterX = vertical ? 0 : rank;
+            int presenterY = vertical ? (numHotseat - rank - 1) : 0;
             CellPos mapped = mCellPosMapper.mapPresenterToModel(
-                    i, 0, i, Favorites.CONTAINER_HOTSEAT);
+                    presenterX, presenterY, rank, Favorites.CONTAINER_HOTSEAT);
             item.cellX = mapped.cellX;
             item.cellY = mapped.cellY;
             item.screenId = mapped.screenId;
             item.rank = mapped.screenId;
+        }
+    }
+
+    private void ensureHotseatApp(
+            String title, String packageName, String url, int colorValue, int preferredIndex) {
+        for (ItemInfo item : mHotseatItems) {
+            if (packageName.equals(item.packageName)) {
+                return;
+            }
+        }
+        ItemInfo added = makeApp(title, packageName, url, colorValue);
+        added.id = mNextItemId++;
+        added.container = Favorites.CONTAINER_HOTSEAT;
+        int insertAt = Math.min(preferredIndex, mHotseatItems.size());
+        mHotseatItems.add(insertAt, added);
+        mItemsById.put(added.id, added);
+    }
+
+    private void removeHotseatAppByPackage(String packageName) {
+        for (int i = 0; i < mHotseatItems.size(); i++) {
+            ItemInfo item = mHotseatItems.get(i);
+            if (packageName.equals(item.packageName)) {
+                mHotseatItems.remove(i);
+                mItemsById.remove(item.id);
+                return;
+            }
         }
     }
 
@@ -696,13 +740,15 @@ public class LauncherEngine {
                 case "initGrid": {
                     int countX = intArg(req, "countX", 4);
                     int countY = intArg(req, "countY", 5);
-                    int defaultHotseat = countX >= 5 ? 5 : 4;
+                    int defaultHotseat = countX >= 6 ? 6 : (countX >= 5 ? 5 : 4);
+                    boolean hasVerticalHotseat = boolArg(req, "hasVerticalHotseat", false);
                     initGrid(
                             countX,
                             countY,
                             intArg(req, "cellWidth", 96),
                             intArg(req, "cellHeight", 110),
-                            intArg(req, "hotseatCount", defaultHotseat));
+                            intArg(req, "hotseatCount", defaultHotseat),
+                            hasVerticalHotseat);
                     return SimpleJson.stringify(getStateMap());
                 }
                 case "getState": {
@@ -836,6 +882,8 @@ public class LauncherEngine {
         state.put("countY", mDeviceProfile.numRows);
         state.put("cellWidth", mCellWidth);
         state.put("cellHeight", mCellHeight);
+        state.put("hasVerticalHotseat", mDeviceProfile.isVerticalBarLayout());
+        state.put("hotseatCount", mDeviceProfile.numShownHotseatIcons);
         state.put("screenOrder", mScreenOrder.toArray());
 
         List<Map<String, Object>> desktopList = new ArrayList<>();
@@ -925,6 +973,17 @@ public class LauncherEngine {
         err.put("ok", false);
         err.put("error", message);
         return err;
+    }
+
+    private static boolean boolArg(Map<String, Object> map, String key, boolean defaultValue) {
+        Object v = map.get(key);
+        if (v instanceof Boolean) {
+            return (Boolean) v;
+        }
+        if (v instanceof String) {
+            return Boolean.parseBoolean((String) v);
+        }
+        return defaultValue;
     }
 
     private static int intArg(Map<String, Object> map, String key, int defaultValue) {

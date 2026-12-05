@@ -150,16 +150,17 @@ class WebWidgetCard extends StatelessWidget {
     }
   }
 
-  /// Authentic Android AOSP / Pixel At a Glance (Row 0 4x1):
+  /// Authentic Android AOSP / Pixel At a Glance (Row 0 4x1 / 6x1):
   /// Clean date on top, weather icon + temperature below, direct on wallpaper.
   Widget _buildClockWeatherGlance(BoxConstraints constraints, DateTime time) {
-    final compact = constraints.maxHeight < 78;
+    final s = settings.displayScale;
+    final compact = constraints.maxHeight < 78 * s;
     final dateStr = _formatShortDate(time);
 
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: EdgeInsets.symmetric(horizontal: 10 * s, vertical: 4 * s),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,33 +172,37 @@ class WebWidgetCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: Colors.white,
-                fontSize: compact ? 18 : 22,
+                fontSize: (compact ? 18 : 22) * s,
                 fontWeight: FontWeight.w400,
                 letterSpacing: -0.2,
                 height: 1.15,
                 shadows: AospThemeTokens.workspaceLabelShadows,
               ),
             ),
-            const SizedBox(height: 4),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.wb_sunny_rounded,
-                  color: Color(0xFFFBBF24),
-                  size: 16,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  '21°',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.94),
-                    fontSize: compact ? 13 : 15,
-                    fontWeight: FontWeight.w400,
-                    shadows: AospThemeTokens.workspaceLabelShadows,
+            SizedBox(height: 4 * s),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.wb_sunny_rounded,
+                    color: const Color(0xFFFBBF24),
+                    size: 16 * s,
                   ),
-                ),
-              ],
+                  SizedBox(width: 6 * s),
+                  Text(
+                    '21°',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.94),
+                      fontSize: (compact ? 13 : 15) * s,
+                      fontWeight: FontWeight.w400,
+                      shadows: AospThemeTokens.workspaceLabelShadows,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -213,11 +218,14 @@ class WebWidgetCard extends StatelessWidget {
   }
 
   Widget _buildAnalogClock(BoxConstraints constraints, DateTime time) {
+    final s = settings.displayScale;
     // Inset cleanly so the scalloped clock face never clips or touches
     // the 4 circular handles of AppWidgetResizeFrame.
-    final inset = isResizing ? 14.0 : 10.0;
-    final availableW = (constraints.maxWidth - inset * 2).clamp(48.0, double.infinity);
-    final availableH = (constraints.maxHeight - inset * 2).clamp(48.0, double.infinity);
+    final inset = (isResizing ? 14.0 : 10.0) * s;
+    final availableW =
+        (constraints.maxWidth - inset * 2).clamp(48.0, double.infinity);
+    final availableH =
+        (constraints.maxHeight - inset * 2).clamp(48.0, double.infinity);
     final diameter = math.min(availableW, availableH);
 
     final faceColor = settings.isDarkSurface
@@ -251,7 +259,8 @@ class WebWidgetCard extends StatelessWidget {
   }
 
   Widget _buildDigitalClock(BoxConstraints constraints, DateTime time) {
-    final compact = constraints.maxHeight < 90;
+    final s = settings.displayScale;
+    final compact = constraints.maxHeight < 90 * s;
     final hh = time.hour.toString().padLeft(2, '0');
     final mm = time.minute.toString().padLeft(2, '0');
     final dateStr = _formatShortDate(time);
@@ -259,11 +268,12 @@ class WebWidgetCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: _tonalSurface(settings.primaryColor, 0.14),
-        borderRadius: BorderRadius.circular(AospThemeTokens.widgetCornerRadius),
+        borderRadius:
+            BorderRadius.circular(AospThemeTokens.widgetCornerRadius * s),
       ),
       padding: EdgeInsets.symmetric(
-        horizontal: 20,
-        vertical: compact ? 8 : 14,
+        horizontal: 20 * s,
+        vertical: (compact ? 8 : 14) * s,
       ),
       child: Row(
         children: [
@@ -273,14 +283,14 @@ class WebWidgetCard extends StatelessWidget {
               '$hh:$mm',
               style: TextStyle(
                 color: settings.primaryColor,
-                fontSize: compact ? 30 : 38,
+                fontSize: (compact ? 30 : 38) * s,
                 fontWeight: FontWeight.w500,
-                letterSpacing: -1.0,
+                letterSpacing: -1.0 * s,
                 height: 1.0,
               ),
             ),
           ),
-          const SizedBox(width: 14),
+          SizedBox(width: 14 * s),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -292,19 +302,19 @@ class WebWidgetCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: settings.onSurface,
-                    fontSize: compact ? 13 : 15,
+                    fontSize: (compact ? 13 : 15) * s,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
                 if (!compact) ...[
-                  const SizedBox(height: 2),
+                  SizedBox(height: 2 * s),
                   Text(
                     'Local time',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: settings.onSurfaceVariant,
-                      fontSize: 12,
+                      fontSize: 12 * s,
                     ),
                   ),
                 ],
@@ -317,17 +327,19 @@ class WebWidgetCard extends StatelessWidget {
   }
 
   Widget _buildWeatherCompact(BoxConstraints constraints, DateTime time) {
-    final compact = constraints.maxHeight < 90;
+    final s = settings.displayScale;
+    final compact = constraints.maxHeight < 90 * s;
     final dateStr = _formatShortDate(time);
 
     return Container(
       decoration: BoxDecoration(
         color: _tonalSurface(const Color(0xFF4285F4), 0.16),
-        borderRadius: BorderRadius.circular(AospThemeTokens.widgetCornerRadius),
+        borderRadius:
+            BorderRadius.circular(AospThemeTokens.widgetCornerRadius * s),
       ),
       padding: EdgeInsets.symmetric(
-        horizontal: 18,
-        vertical: compact ? 8 : 14,
+        horizontal: 18 * s,
+        vertical: (compact ? 8 : 14) * s,
       ),
       child: Row(
         children: [
@@ -342,18 +354,18 @@ class WebWidgetCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: settings.onSurface,
-                    fontSize: compact ? 14 : 16,
+                    fontSize: (compact ? 14 : 16) * s,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-                const SizedBox(height: 2),
+                SizedBox(height: 2 * s),
                 Text(
                   'Mostly sunny',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: settings.onSurfaceVariant,
-                    fontSize: 12,
+                    fontSize: 12 * s,
                   ),
                 ),
               ],
@@ -362,17 +374,17 @@ class WebWidgetCard extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.wb_sunny_rounded,
-                color: Color(0xFFFBBF24),
-                size: 24,
+                color: const Color(0xFFFBBF24),
+                size: 24 * s,
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: 8 * s),
               Text(
                 '21°',
                 style: TextStyle(
                   color: settings.onSurface,
-                  fontSize: compact ? 24 : 28,
+                  fontSize: (compact ? 24 : 28) * s,
                   fontWeight: FontWeight.w400,
                 ),
               ),
@@ -920,6 +932,7 @@ class _AospResizeFrameOverlayState extends State<_AospResizeFrameOverlay> {
     final handleRing = widget.settings.isDarkSurface
         ? AospThemeTokens.systemPrimaryContainerDark
         : AospThemeTokens.systemPrimaryLight;
+    final s = widget.settings.displayScale;
 
     return Positioned.fill(
       child: Stack(
@@ -929,9 +942,9 @@ class _AospResizeFrameOverlayState extends State<_AospResizeFrameOverlay> {
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(
-                  AospThemeTokens.widgetCornerRadius,
+                  AospThemeTokens.widgetCornerRadius * s,
                 ),
-                border: Border.all(color: accent, width: 2),
+                border: Border.all(color: accent, width: 2 * s),
               ),
             ),
           ),
@@ -939,11 +952,12 @@ class _AospResizeFrameOverlayState extends State<_AospResizeFrameOverlay> {
           Align(
             alignment: Alignment.centerRight,
             child: Transform.translate(
-              offset: const Offset(9, 0),
+              offset: Offset(9 * s, 0),
               child: _ResizeDotHandle(
                 key: const Key('resize_handle_right'),
                 color: accent,
                 ringColor: handleRing,
+                scale: s,
                 onTap: () => widget.onResizeDelta(1, 0),
                 onDragUpdate: (d) =>
                     _handleDrag(d, horizontal: true, sign: 1),
@@ -955,11 +969,12 @@ class _AospResizeFrameOverlayState extends State<_AospResizeFrameOverlay> {
           Align(
             alignment: Alignment.centerLeft,
             child: Transform.translate(
-              offset: const Offset(-9, 0),
+              offset: Offset(-9 * s, 0),
               child: _ResizeDotHandle(
                 key: const Key('resize_handle_left'),
                 color: accent,
                 ringColor: handleRing,
+                scale: s,
                 onTap: () => widget.onResizeDelta(-1, 0),
                 onDragUpdate: (d) =>
                     _handleDrag(d, horizontal: true, sign: -1),
@@ -971,11 +986,12 @@ class _AospResizeFrameOverlayState extends State<_AospResizeFrameOverlay> {
           Align(
             alignment: Alignment.bottomCenter,
             child: Transform.translate(
-              offset: const Offset(0, 9),
+              offset: Offset(0, 9 * s),
               child: _ResizeDotHandle(
                 key: const Key('resize_handle_bottom'),
                 color: accent,
                 ringColor: handleRing,
+                scale: s,
                 onTap: () => widget.onResizeDelta(0, 1),
                 onDragUpdate: (d) =>
                     _handleDrag(d, horizontal: false, sign: 1),
@@ -987,11 +1003,12 @@ class _AospResizeFrameOverlayState extends State<_AospResizeFrameOverlay> {
           Align(
             alignment: Alignment.topCenter,
             child: Transform.translate(
-              offset: const Offset(0, -9),
+              offset: Offset(0, -9 * s),
               child: _ResizeDotHandle(
                 key: const Key('resize_handle_top'),
                 color: accent,
                 ringColor: handleRing,
+                scale: s,
                 onTap: () => widget.onResizeDelta(0, -1),
                 onDragUpdate: (d) =>
                     _handleDrag(d, horizontal: false, sign: -1),
@@ -1010,6 +1027,7 @@ class _ResizeDotHandle extends StatelessWidget {
     super.key,
     required this.color,
     required this.ringColor,
+    required this.scale,
     required this.onTap,
     required this.onDragUpdate,
     required this.onDragEnd,
@@ -1017,6 +1035,7 @@ class _ResizeDotHandle extends StatelessWidget {
 
   final Color color;
   final Color ringColor;
+  final double scale;
   final VoidCallback onTap;
   final ValueChanged<Offset> onDragUpdate;
   final VoidCallback onDragEnd;
@@ -1029,16 +1048,16 @@ class _ResizeDotHandle extends StatelessWidget {
       onPanUpdate: (details) => onDragUpdate(details.delta),
       onPanEnd: (_) => onDragEnd(),
       child: SizedBox(
-        width: 32,
-        height: 32,
+        width: 32 * scale,
+        height: 32 * scale,
         child: Center(
           child: Container(
-            width: 16,
-            height: 16,
+            width: 16 * scale,
+            height: 16 * scale,
             decoration: BoxDecoration(
               color: color,
               shape: BoxShape.circle,
-              border: Border.all(color: ringColor, width: 1.5),
+              border: Border.all(color: ringColor, width: 1.5 * scale),
               boxShadow: const [
                 BoxShadow(
                   color: Colors.black38,

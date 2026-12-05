@@ -90,12 +90,14 @@ class WidgetsPickerSheet extends StatefulWidget {
     required this.onAddWidget,
     this.onStartDragWidgetToHome,
     this.onClose,
+    this.isTwoPaneLayout,
   });
 
   final LauncherVisualSettings settings;
   final AddWebWidgetCallback onAddWidget;
   final StartDragWidgetToHomeCallback? onStartDragWidgetToHome;
   final VoidCallback? onClose;
+  final bool? isTwoPaneLayout;
 
   @override
   State<WidgetsPickerSheet> createState() => _WidgetsPickerSheetState();
@@ -210,6 +212,7 @@ class _WidgetsPickerSheetState extends State<WidgetsPickerSheet> {
 
   final TextEditingController _searchController = TextEditingController();
   final Set<String> _expandedGroupIds = {'clock', 'weather'};
+  String _selectedTwoPaneGroupId = 'clock';
   String? _selectedWidgetId = 'analog_clock';
   String _query = '';
 
@@ -270,6 +273,9 @@ class _WidgetsPickerSheetState extends State<WidgetsPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final screenSize = MediaQuery.sizeOf(context);
+    final s = AospThemeTokens.computeDisplayScale(screenSize);
+    final isTwoPane = widget.isTwoPaneLayout ?? (screenSize.width >= 600);
     final groups = _filteredGroups();
     final isSearching = _query.trim().isNotEmpty;
     final localTheme = ThemeData(
@@ -279,142 +285,381 @@ class _WidgetsPickerSheetState extends State<WidgetsPickerSheet> {
       colorSchemeSeed: widget.settings.primaryColor,
     );
 
+    final sheetMaxWidth = isTwoPane
+        ? (920.0 * s).clamp(
+            560.0,
+            (screenSize.width - 48.0 * s).clamp(560.0, 2400.0),
+          )
+        : AospThemeTokens.desktopWorkspaceMaxWidth;
+
     return Theme(
       data: localTheme,
-      child: Material(
-        color: Colors.transparent,
-        child: Container(
-          decoration: BoxDecoration(
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: sheetMaxWidth),
+          child: Material(
             color: widget.settings.widgetPickerPrimarySurface,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(AospThemeTokens.dialogCornerRadius),
+            elevation: isTwoPane ? 8 : 0,
+            shadowColor: Colors.black54,
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(AospThemeTokens.dialogCornerRadius * s),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: SafeArea(
+              top: false,
+              child: isTwoPane
+                  ? _buildTwoPaneBody(groups, s)
+                  : _buildSinglePaneBody(groups, isSearching),
             ),
           ),
-        child: SafeArea(
-          top: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AospThemeTokens.desktopWorkspaceMaxWidth,
-              ),
-              child: Column(
-                children: [
-                  const SizedBox(height: 16),
-                  Container(
-                    width: AospThemeTokens.sheetHandleWidth,
-                    height: AospThemeTokens.sheetHandleHeight,
-                    decoration: BoxDecoration(
-                      color: widget.settings.widgetPickerCollapseHandle,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Widgets',
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSinglePaneBody(
+    List<_AospWidgetAppGroup> groups,
+    bool isSearching,
+  ) {
+    return Column(
+      children: [
+        const SizedBox(height: 16),
+        Container(
+          width: AospThemeTokens.sheetHandleWidth,
+          height: AospThemeTokens.sheetHandleHeight,
+          decoration: BoxDecoration(
+            color: widget.settings.widgetPickerCollapseHandle,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Widgets',
+          style: TextStyle(
+            color: widget.settings.widgetPickerTitle,
+            fontSize: 24,
+            fontWeight: FontWeight.w400,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _buildSearchField(),
+        ),
+        const SizedBox(height: 16),
+        Expanded(
+          child: groups.isEmpty
+              ? Center(
+                  child: Text(
+                    'No widgets available',
                     style: TextStyle(
-                      color: widget.settings.widgetPickerTitle,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w400,
+                      color: widget.settings.widgetPickerSubtitle,
+                      fontSize: 16,
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  // Pill search bar (24dp radius, "Search")
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: SizedBox(
-                      height: 48,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: widget.settings.widgetPickerSecondarySurface,
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        child: TextField(
-                          key: const Key('widgets_search_field'),
-                          controller: _searchController,
-                          onChanged: (value) => setState(() => _query = value),
-                          textAlignVertical: TextAlignVertical.center,
-                          style: TextStyle(
-                            color: widget.settings.widgetPickerTitle,
-                            fontSize: 16,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Search',
-                            hintStyle: TextStyle(
-                              color: widget.settings.widgetPickerSubtitle,
-                              fontSize: 16,
-                            ),
-                            prefixIcon: Icon(
-                              Icons.search_rounded,
-                              size: 20,
-                              color: widget.settings.widgetPickerSubtitle,
-                            ),
-                            suffixIcon: _query.isNotEmpty
-                                ? IconButton(
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() => _query = '');
-                                    },
-                                    icon: Icon(
-                                      Icons.close_rounded,
-                                      size: 20,
-                                      color:
-                                          widget.settings.widgetPickerSubtitle,
-                                    ),
-                                  )
-                                : null,
-                            border: InputBorder.none,
-                            isCollapsed: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                          ),
-                        ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  itemCount: groups.length,
+                  itemBuilder: (context, index) {
+                    final group = groups[index];
+                    final isFirst = index == 0;
+                    final isLast = index == groups.length - 1;
+                    final isExpanded =
+                        isSearching || _expandedGroupIds.contains(group.id);
+                    return Padding(
+                      padding: EdgeInsets.only(
+                        bottom: isLast ? 0 : 2,
                       ),
+                      child: _buildGroupCard(
+                        group: group,
+                        isFirst: isFirst,
+                        isLast: isLast,
+                        isExpanded: isExpanded,
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  /// Exact AOSP `res/layout/widgets_two_pane_sheet.xml` &
+  /// `widgets_list_row_header_two_pane.xml`:
+  /// - Left pane (`weight=0.33`): Search bar + non-collapsible app list
+  ///   (`48dp` icon, no chevron, selected header `#C2E7FF` light / `#004A77` dark)
+  /// - Right pane (`weight=0.67`): `28dp` rounded `widgetPickerSecondarySurface`
+  ///   container displaying the selected app's widget cells.
+  Widget _buildTwoPaneBody(List<_AospWidgetAppGroup> groups, double s) {
+    final activeGroup = groups.isEmpty
+        ? null
+        : groups.firstWhere(
+            (g) => g.id == _selectedTwoPaneGroupId,
+            orElse: () => groups.first,
+          );
+    final selectedHeaderBg = widget.settings.isDarkSurface
+        ? AospThemeTokens.twoPaneSelectedHeaderDark
+        : AospThemeTokens.twoPaneSelectedHeaderLight;
+    final selectedHeaderTitle = widget.settings.isDarkSurface
+        ? const Color(0xFFC2E7FF)
+        : const Color(0xFF001D35);
+
+    return Column(
+      key: const Key('widgets_two_pane_layout'),
+      children: [
+        SizedBox(height: 16 * s),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _dismissSheet,
+          child: Container(
+            width: AospThemeTokens.sheetHandleWidth * s,
+            height: AospThemeTokens.sheetHandleHeight * s,
+            decoration: BoxDecoration(
+              color: widget.settings.widgetPickerCollapseHandle,
+              borderRadius: BorderRadius.circular(2 * s),
+            ),
+          ),
+        ),
+        SizedBox(height: 16 * s),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: 24 * s),
+          child: Text(
+            'Widgets',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: widget.settings.widgetPickerTitle,
+              fontSize: 24 * s,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ),
+        SizedBox(height: 18 * s),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Left pane (weight = 0.33)
+              Expanded(
+                key: const Key('widgets_left_pane'),
+                flex: 33,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(24 * s, 0, 12 * s, 14 * s),
+                      child: _buildSearchField(scale: s),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Expanded(
-                    child: groups.isEmpty
+                    Expanded(
+                      child: groups.isEmpty
+                          ? Center(
+                              child: Text(
+                                'No widgets available',
+                                style: TextStyle(
+                                  color: widget.settings.widgetPickerSubtitle,
+                                  fontSize: 15 * s,
+                                ),
+                              ),
+                            )
+                          : ListView.separated(
+                              padding:
+                                  EdgeInsets.fromLTRB(20 * s, 0, 12 * s, 24 * s),
+                              itemCount: groups.length,
+                              separatorBuilder: (_, _) =>
+                                  SizedBox(height: 4 * s),
+                              itemBuilder: (context, index) {
+                                final group = groups[index];
+                                final isSelected = activeGroup?.id == group.id;
+                                final countLabel = group.widgets.length == 1
+                                    ? '1 widget'
+                                    : '${group.widgets.length} widgets';
+                                return Material(
+                                  color: isSelected
+                                      ? selectedHeaderBg
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(28 * s),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    key: Key('widget_group_${group.id}'),
+                                    onTap: () {
+                                      setState(() {
+                                        _selectedTwoPaneGroupId = group.id;
+                                        if (group.widgets.isNotEmpty) {
+                                          _selectedWidgetId =
+                                              group.widgets.first.id;
+                                        }
+                                      });
+                                    },
+                                    child: Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 14 * s,
+                                        vertical: 12 * s,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 48 * s,
+                                            height: 48 * s,
+                                            decoration: BoxDecoration(
+                                              color: group.accentColor,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: Icon(
+                                              group.icon,
+                                              color: Colors.white,
+                                              size: 24 * s,
+                                            ),
+                                          ),
+                                          SizedBox(width: 14 * s),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  group.appTitle,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: isSelected
+                                                        ? selectedHeaderTitle
+                                                        : widget.settings
+                                                            .widgetPickerTitle,
+                                                    fontSize: 16 * s,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                ),
+                                                SizedBox(height: 2 * s),
+                                                Text(
+                                                  countLabel,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: isSelected
+                                                        ? selectedHeaderTitle
+                                                            .withValues(
+                                                                alpha: 0.8)
+                                                        : widget.settings
+                                                            .widgetPickerSubtitle,
+                                                    fontSize: 13 * s,
+                                                    fontWeight: FontWeight.w400,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              // Right pane (weight = 0.67)
+              Expanded(
+                key: const Key('widgets_right_pane'),
+                flex: 67,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(8 * s, 0, 24 * s, 24 * s),
+                  child: Material(
+                    color: widget.settings.widgetPickerSecondarySurface,
+                    borderRadius: BorderRadius.circular(28 * s),
+                    clipBehavior: Clip.antiAlias,
+                    child: activeGroup == null
                         ? Center(
                             child: Text(
                               'No widgets available',
                               style: TextStyle(
                                 color: widget.settings.widgetPickerSubtitle,
-                                fontSize: 16,
+                                fontSize: 16 * s,
                               ),
                             ),
                           )
-                        : ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                            itemCount: groups.length,
-                            itemBuilder: (context, index) {
-                              final group = groups[index];
-                              final isFirst = index == 0;
-                              final isLast = index == groups.length - 1;
-                              final isExpanded = isSearching ||
-                                  _expandedGroupIds.contains(group.id);
-                              return Padding(
-                                padding: EdgeInsets.only(
-                                  bottom: isLast ? 0 : 2,
+                        : ListView(
+                            padding: EdgeInsets.fromLTRB(
+                              24 * s,
+                              24 * s,
+                              24 * s,
+                              36 * s,
+                            ),
+                            children: [
+                              for (var i = 0;
+                                  i < activeGroup.widgets.length;
+                                  i++) ...[
+                                if (i > 0) SizedBox(height: 16 * s),
+                                _buildWidgetCell(
+                                  activeGroup.widgets[i],
+                                  scale: s,
                                 ),
-                                child: _buildGroupCard(
-                                  group: group,
-                                  isFirst: isFirst,
-                                  isLast: isLast,
-                                  isExpanded: isExpanded,
-                                ),
-                              );
-                            },
+                              ],
+                            ],
                           ),
                   ),
-                ],
+                ),
               ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSearchField({double scale = 1.0}) {
+    return SizedBox(
+      height: 48 * scale,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: widget.settings.widgetPickerSecondarySurface,
+          borderRadius: BorderRadius.circular(24 * scale),
+        ),
+        child: TextField(
+          key: const Key('widgets_search_field'),
+          controller: _searchController,
+          onChanged: (value) => setState(() => _query = value),
+          textAlignVertical: TextAlignVertical.center,
+          style: TextStyle(
+            color: widget.settings.widgetPickerTitle,
+            fontSize: 16 * scale,
+          ),
+          decoration: InputDecoration(
+            hintText: 'Search',
+            hintStyle: TextStyle(
+              color: widget.settings.widgetPickerSubtitle,
+              fontSize: 16 * scale,
+            ),
+            prefixIcon: Icon(
+              Icons.search_rounded,
+              size: 20 * scale,
+              color: widget.settings.widgetPickerSubtitle,
+            ),
+            suffixIcon: _query.isNotEmpty
+                ? IconButton(
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _query = '');
+                    },
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 20 * scale,
+                      color: widget.settings.widgetPickerSubtitle,
+                    ),
+                  )
+                : null,
+            border: InputBorder.none,
+            isCollapsed: true,
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 16 * scale,
+              vertical: 12 * scale,
             ),
           ),
         ),
       ),
-    ),
     );
   }
 
@@ -523,15 +768,15 @@ class _WidgetsPickerSheetState extends State<WidgetsPickerSheet> {
     );
   }
 
-  Widget _buildWidgetCell(_AospWidgetTemplate tpl) {
+  Widget _buildWidgetCell(_AospWidgetTemplate tpl, {double scale = 1.0}) {
     final isSelected = _selectedWidgetId == tpl.id;
     final previewHeight = switch ((tpl.spanX, tpl.spanY)) {
-      (4, 1) => 76.0,
-      (4, 2) => 148.0,
-      (2, 2) => 136.0,
-      _ => 104.0,
+      (4, 1) => 76.0 * scale,
+      (4, 2) => 148.0 * scale,
+      (2, 2) => 136.0 * scale,
+      _ => 104.0 * scale,
     };
-    final previewWidth = tpl.spanX <= 2 ? 156.0 : double.infinity;
+    final previewWidth = tpl.spanX <= 2 ? 156.0 * scale : double.infinity;
 
     return _DraggableWidgetCell(
       key: Key('widget_cell_${tpl.id}'),
@@ -553,16 +798,16 @@ class _WidgetsPickerSheetState extends State<WidgetsPickerSheet> {
               );
             },
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(12 * scale),
         decoration: BoxDecoration(
           color: widget.settings.widgetPickerPrimarySurface.withValues(
             alpha: widget.settings.isDarkSurface ? 0.65 : 0.85,
           ),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(20 * scale),
           border: isSelected
               ? Border.all(
                   color: widget.settings.primaryColor.withValues(alpha: 0.6),
-                  width: 1.5,
+                  width: 1.5 * scale,
                 )
               : null,
         ),
@@ -579,27 +824,27 @@ class _WidgetsPickerSheetState extends State<WidgetsPickerSheet> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: widget.settings.widgetPickerTitle,
-                      fontSize: 14,
+                      fontSize: 14 * scale,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8 * scale),
                 Text(
                   tpl.spanBadge,
                   style: TextStyle(
                     color: widget.settings.widgetPickerSubtitle,
-                    fontSize: 14,
+                    fontSize: 14 * scale,
                     fontWeight: FontWeight.w400,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: 10 * scale),
             // Real mini-preview of the clean Android AOSP widget placeholder shape
             ClipRRect(
               borderRadius: BorderRadius.circular(
-                AospThemeTokens.enforcedRoundedCornerMaxRadius,
+                AospThemeTokens.enforcedRoundedCornerMaxRadius * scale,
               ),
               child: SizedBox(
                 width: previewWidth,
@@ -618,7 +863,7 @@ class _WidgetsPickerSheetState extends State<WidgetsPickerSheet> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            SizedBox(height: 8 * scale),
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
@@ -627,17 +872,17 @@ class _WidgetsPickerSheetState extends State<WidgetsPickerSheet> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: widget.settings.widgetPickerSubtitle,
-                  fontSize: 12,
+                  fontSize: 12 * scale,
                   fontWeight: FontWeight.w400,
                 ),
               ),
             ),
             if (isSelected) ...[
-              const SizedBox(height: 12),
+              SizedBox(height: 12 * scale),
               Align(
                 alignment: Alignment.centerRight,
                 child: SizedBox(
-                  height: 44,
+                  height: 44 * scale,
                   child: FilledButton.icon(
                     key: Key('widget_add_${tpl.id}'),
                     style: FilledButton.styleFrom(
@@ -645,14 +890,14 @@ class _WidgetsPickerSheetState extends State<WidgetsPickerSheet> {
                       foregroundColor:
                           widget.settings.widgetPickerAddButtonText,
                       shape: const StadiumBorder(),
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      padding: EdgeInsets.symmetric(horizontal: 20 * scale),
                     ),
                     onPressed: () => _commitAddWidget(tpl),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text(
+                    icon: Icon(Icons.add_rounded, size: 18 * scale),
+                    label: Text(
                       'Add',
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: 14 * scale,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

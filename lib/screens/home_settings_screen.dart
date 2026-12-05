@@ -106,13 +106,18 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text(
-                          option.label,
+                          option.isLandscapeProfile
+                              ? '${option.label} (Tablet)'
+                              : option.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: _settings.onSurface,
                             fontSize: 16,
                           ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         '${option.hotseatCount} dock icons',
                         style: TextStyle(
@@ -295,6 +300,8 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AospThemeTokens.computeDisplayScale(MediaQuery.sizeOf(context));
+
     return Theme(
       data: _buildLocalTheme(),
       child: Scaffold(
@@ -302,7 +309,7 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
+              constraints: BoxConstraints(maxWidth: 640.0 * s),
               child: CustomScrollView(
                 slivers: [
                   SliverAppBar.large(
@@ -315,6 +322,7 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
                       onPressed: () => Navigator.of(context).pop(),
                       icon: Icon(
                         Icons.arrow_back_rounded,
+                        size: 24.0 * s,
                         color: _settings.onSurface,
                       ),
                     ),
@@ -336,6 +344,7 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
                             ? 'On'
                             : 'Off · Planned (NotificationListenerService)',
                         value: _preferences.notificationDots,
+                        scale: s,
                         onChanged: (value) => _updatePreferences(
                           _preferences.copyWith(notificationDots: value),
                         ),
@@ -346,6 +355,7 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
                         title: 'Add app icons to home screen',
                         summary: 'For new apps',
                         value: _preferences.addIconsToHome,
+                        scale: s,
                         onChanged: (value) => _updatePreferences(
                           _preferences.copyWith(addIconsToHome: value),
                         ),
@@ -356,6 +366,7 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
                         title: 'Swipe to access Google app',
                         summary: 'Show feed to the left of main Home screen',
                         value: _preferences.swipeToAccessFeed,
+                        scale: s,
                         onChanged: (value) => _updatePreferences(
                           _preferences.copyWith(swipeToAccessFeed: value),
                         ),
@@ -366,15 +377,17 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
                         title: 'Allow home screen rotation',
                         summary: 'When phone is rotated',
                         value: _preferences.allowHomeRotation,
+                        scale: s,
                         onChanged: (value) => _updatePreferences(
                           _preferences.copyWith(allowHomeRotation: value),
                         ),
                       ),
-                      // 5. Home screen grid (4×4, 4×5, 5×5 -> LauncherEngine.initGrid)
+                      // 5. Home screen grid (4×4, 4×5, 5×5, 6×5 -> LauncherEngine.initGrid)
                       _buildTapPreference(
                         key: const Key('pref_grid_option'),
                         title: 'Home screen grid',
                         summary: _preferences.gridOption.label,
+                        scale: s,
                         onTap: _showGridPickerDialog,
                       ),
                       // 6. Suggestions (Home screen / All apps)
@@ -382,6 +395,7 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
                         key: const Key('pref_suggestions'),
                         title: 'Suggestions',
                         summary: _suggestionsSummary(),
+                        scale: s,
                         onTap: _showSuggestionsDialog,
                       ),
                       // 7. Wallpaper & style
@@ -390,6 +404,7 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
                         title: 'Wallpaper & style',
                         summary:
                             '${_settings.wallpaper.name} · ${_settings.isDarkSurface ? "Dark" : "Light"}',
+                        scale: s,
                         onTap: widget.onOpenWallpaperStyle,
                       ),
                       // 8. About Launcher3 (verbatim commit 2663cf0 + backend info)
@@ -399,9 +414,10 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
                         summary:
                             'AOSP commit 2663cf0 · ${widget.backend.label}',
                         summaryKey: const Key('engine_backend_badge'),
+                        scale: s,
                         onTap: _showAboutDialog,
                       ),
-                      const SizedBox(height: 24),
+                      SizedBox(height: 24.0 * s),
                     ]),
                   ),
                 ],
@@ -418,13 +434,17 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
     required String title,
     required String summary,
     required bool value,
+    required double scale,
     required ValueChanged<bool> onChanged,
   }) {
     return InkWell(
       key: key,
       onTap: () => onChanged(!value),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        padding: EdgeInsets.symmetric(
+          horizontal: 24.0 * scale,
+          vertical: 16.0 * scale,
+        ),
         child: Row(
           children: [
             Expanded(
@@ -435,17 +455,17 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
                     title,
                     style: TextStyle(
                       color: _settings.onSurface,
-                      fontSize: 20,
+                      fontSize: 20.0 * scale,
                       fontWeight: FontWeight.w400,
                       height: 1.25,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  SizedBox(height: 4.0 * scale),
                   Text(
                     summary,
                     style: TextStyle(
                       color: _settings.onSurfaceVariant,
-                      fontSize: 14,
+                      fontSize: 14.0 * scale,
                       fontWeight: FontWeight.w400,
                       height: 1.3,
                     ),
@@ -453,10 +473,13 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
                 ],
               ),
             ),
-            const SizedBox(width: 16),
-            Switch(
-              value: value,
-              onChanged: onChanged,
+            SizedBox(width: 16.0 * scale),
+            Transform.scale(
+              scale: scale.clamp(1.0, 1.6),
+              child: Switch(
+                value: value,
+                onChanged: onChanged,
+              ),
             ),
           ],
         ),
@@ -469,13 +492,17 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
     required String title,
     required String summary,
     Key? summaryKey,
+    required double scale,
     required VoidCallback onTap,
   }) {
     return InkWell(
       key: key,
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        padding: EdgeInsets.symmetric(
+          horizontal: 24.0 * scale,
+          vertical: 16.0 * scale,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -483,18 +510,18 @@ class _HomeSettingsScreenState extends State<HomeSettingsScreen> {
               title,
               style: TextStyle(
                 color: _settings.onSurface,
-                fontSize: 20,
+                fontSize: 20.0 * scale,
                 fontWeight: FontWeight.w400,
                 height: 1.25,
               ),
             ),
-            const SizedBox(height: 4),
+            SizedBox(height: 4.0 * scale),
             Text(
               summary,
               key: summaryKey,
               style: TextStyle(
                 color: _settings.onSurfaceVariant,
-                fontSize: 14,
+                fontSize: 14.0 * scale,
                 fontWeight: FontWeight.w400,
                 height: 1.3,
               ),

@@ -378,6 +378,8 @@ class EngineWorkspaceState {
     required this.items,
     required this.hotseatItems,
     required this.backend,
+    this.hasVerticalHotseat = false,
+    this.hotseatCount = 4,
   });
 
   final int countX;
@@ -389,6 +391,12 @@ class EngineWorkspaceState {
   final List<LauncherItem> hotseatItems;
   final EngineBackend backend;
 
+  /// Mirrors AOSP `DeviceProfile.isVerticalBarLayout()` and `CellPosMapper(hasVerticalHotseat, ...)`.
+  final bool hasVerticalHotseat;
+
+  /// Active Hotseat slot capacity (`4`, `5`, or `6`).
+  final int hotseatCount;
+
   factory EngineWorkspaceState.fromJson(
     Map<String, dynamic> json,
     EngineBackend backend,
@@ -396,6 +404,9 @@ class EngineWorkspaceState {
     final rawScreens = json['screenOrder'] as List<dynamic>? ?? const [0];
     final rawItems = json['items'] as List<dynamic>? ?? const [];
     final rawHotseat = json['hotseatItems'] as List<dynamic>? ?? const [];
+    final parsedHotseat = rawHotseat
+        .map((e) => LauncherItem.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
 
     return EngineWorkspaceState(
       countX: (json['countX'] as num?)?.toInt() ?? 4,
@@ -406,11 +417,26 @@ class EngineWorkspaceState {
       items: rawItems
           .map((e) => LauncherItem.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
-      hotseatItems: rawHotseat
-          .map((e) => LauncherItem.fromJson(Map<String, dynamic>.from(e as Map)))
-          .toList(),
+      hotseatItems: parsedHotseat,
       backend: backend,
+      hasVerticalHotseat: (json['hasVerticalHotseat'] as bool?) ?? false,
+      hotseatCount:
+          (json['hotseatCount'] as num?)?.toInt() ?? parsedHotseat.length,
     );
+  }
+
+  /// Hotseat items in visual presenter order:
+  /// - Vertical-bar layout (`hasVerticalHotseat == true`): top-to-bottom by `cellY`
+  ///   (`cellY == 0` is highest rank at top; `cellY == hotseatCount - 1` is rank 0 at bottom).
+  /// - Horizontal layout (`hasVerticalHotseat == false`): left-to-right by `cellX`.
+  List<LauncherItem> get orderedHotseatItems {
+    final copy = List<LauncherItem>.from(hotseatItems);
+    if (hasVerticalHotseat) {
+      copy.sort((a, b) => a.cellY.compareTo(b.cellY));
+    } else {
+      copy.sort((a, b) => a.cellX.compareTo(b.cellX));
+    }
+    return copy;
   }
 
   List<LauncherItem> itemsForScreen(int screenId) {

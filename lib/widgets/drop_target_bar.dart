@@ -36,6 +36,7 @@ class DropTargetBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final removeLabel = isNewDrag ? 'Cancel' : 'Remove';
     final hasSecondary = showAppInfo && onAppInfoDrop != null;
+    final s = settings.displayScale;
 
     return IgnorePointer(
       ignoring: !visible,
@@ -43,7 +44,7 @@ class DropTargetBar extends StatelessWidget {
         duration: const Duration(milliseconds: 150),
         opacity: visible ? 1.0 : 0.0,
         child: SizedBox(
-          height: AospThemeTokens.dropTargetBarHeight,
+          height: AospThemeTokens.dropTargetBarHeight * s,
           child: Center(
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -63,7 +64,7 @@ class DropTargetBar extends StatelessWidget {
                   },
                 ),
                 if (hasSecondary) ...[
-                  const SizedBox(width: 28),
+                  SizedBox(width: 28 * s),
                   DragTarget<LauncherItem>(
                     onAcceptWithDetails: (details) =>
                         onAppInfoDrop!(details.data),
@@ -108,17 +109,18 @@ class _DropTargetPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final hoverBg = settings.dropTargetHoverBg;
     final hoverFg = settings.dropTargetHoverText;
+    final s = settings.displayScale;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 140),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: EdgeInsets.symmetric(horizontal: 16 * s, vertical: 12 * s),
       decoration: BoxDecoration(
         color: isHovered ? hoverBg : Colors.black.withValues(alpha: 0.42),
         borderRadius:
-            BorderRadius.circular(AospThemeTokens.dropTargetCornerRadius),
+            BorderRadius.circular(AospThemeTokens.dropTargetCornerRadius * s),
         border: Border.all(
           color: isHovered ? hoverBg : Colors.white.withValues(alpha: 0.92),
-          width: 2,
+          width: 2 * s,
         ),
         boxShadow: isHovered
             ? const [
@@ -135,15 +137,15 @@ class _DropTargetPill extends StatelessWidget {
         children: [
           Icon(
             icon,
-            size: 20,
+            size: 20 * s,
             color: isHovered ? hoverFg : Colors.white,
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: 8 * s),
           Text(
             label,
             style: TextStyle(
               color: isHovered ? hoverFg : Colors.white,
-              fontSize: 16,
+              fontSize: 16 * s,
               fontWeight: FontWeight.w500,
               height: 1.0,
             ),

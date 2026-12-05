@@ -13,7 +13,8 @@ abstract final class AospPreferenceKeys {
 enum LauncherGridOption {
   grid4x4(columns: 4, rows: 4, hotseatCount: 4, label: '4×4'),
   grid4x5(columns: 4, rows: 5, hotseatCount: 4, label: '4×5'),
-  grid5x5(columns: 5, rows: 5, hotseatCount: 5, label: '5×5');
+  grid5x5(columns: 5, rows: 5, hotseatCount: 5, label: '5×5'),
+  grid6x5(columns: 6, rows: 5, hotseatCount: 6, label: '6×5');
 
   const LauncherGridOption({
     required this.columns,
@@ -26,6 +27,12 @@ enum LauncherGridOption {
   final int rows;
   final int hotseatCount;
   final String label;
+
+  /// Whether this is the wide landscape / tablet profile (`6_by_5` in AOSP `device_profiles.xml`).
+  bool get isLandscapeProfile => columns >= 6;
+
+  /// Default landscape/tablet grid profile from AOSP `res/xml/device_profiles.xml`.
+  static const LauncherGridOption defaultLandscape = LauncherGridOption.grid6x5;
 
   static LauncherGridOption fromDimensions(int columns, int rows) {
     for (final option in values) {

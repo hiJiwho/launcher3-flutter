@@ -215,6 +215,7 @@ class WallpaperStyleSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AospThemeTokens.computeDisplayScale(MediaQuery.sizeOf(context));
     final localTheme = ThemeData(
       useMaterial3: true,
       brightness: settings.isDarkSurface ? Brightness.dark : Brightness.light,
@@ -228,8 +229,8 @@ class WallpaperStyleSheet extends StatelessWidget {
       data: localTheme,
       child: Material(
         color: settings.folderBackground,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AospThemeTokens.dialogCornerRadius),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AospThemeTokens.dialogCornerRadius * s),
         ),
         clipBehavior: Clip.antiAlias,
         child: SafeArea(
@@ -238,9 +239,9 @@ class WallpaperStyleSheet extends StatelessWidget {
             alignment: Alignment.topCenter,
             heightFactor: 1.0,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
+              constraints: BoxConstraints(maxWidth: 480.0 * s),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                padding: EdgeInsets.fromLTRB(20 * s, 12 * s, 20 * s, 20 * s),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -248,40 +249,41 @@ class WallpaperStyleSheet extends StatelessWidget {
                     Center(
                       child: Container(
                         key: const Key('wallpaper_sheet_handle'),
-                        width: AospThemeTokens.sheetHandleWidth,
-                        height: AospThemeTokens.sheetHandleHeight,
+                        width: AospThemeTokens.sheetHandleWidth * s,
+                        height: AospThemeTokens.sheetHandleHeight * s,
                         decoration: BoxDecoration(
                           color: handleColor,
-                          borderRadius: BorderRadius.circular(2),
+                          borderRadius: BorderRadius.circular(2 * s),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    SizedBox(height: 14 * s),
                     Text(
                       'Wallpaper & style',
                       style: TextStyle(
                         color: settings.onSurface,
-                        fontSize: 22,
+                        fontSize: 22 * s,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    SizedBox(height: 16 * s),
                     Column(
                       children: [
                         for (var row = 0;
                             row < AospWallpaperPreset.values.length;
                             row += 2) ...[
-                          if (row > 0) const SizedBox(height: 12),
+                          if (row > 0) SizedBox(height: 12 * s),
                           Row(
                             children: [
                               for (var col = 0; col < 2; col++) ...[
-                                if (col > 0) const SizedBox(width: 12),
+                                if (col > 0) SizedBox(width: 12 * s),
                                 if (row + col <
                                     AospWallpaperPreset.values.length)
                                   Expanded(
                                     child: _buildWallpaperPresetCard(
                                       context,
                                       AospWallpaperPreset.values[row + col],
+                                      s,
                                     ),
                                   )
                                 else
@@ -292,7 +294,7 @@ class WallpaperStyleSheet extends StatelessWidget {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    SizedBox(height: 14 * s),
                     SwitchListTile(
                       key: const Key('wallpaper_dark_theme_switch'),
                       contentPadding: EdgeInsets.zero,
@@ -300,7 +302,7 @@ class WallpaperStyleSheet extends StatelessWidget {
                         'Dark theme',
                         style: TextStyle(
                           color: settings.onSurface,
-                          fontSize: 16,
+                          fontSize: 16 * s,
                         ),
                       ),
                       value: settings.isDarkSurface,
@@ -324,6 +326,7 @@ class WallpaperStyleSheet extends StatelessWidget {
   Widget _buildWallpaperPresetCard(
     BuildContext context,
     AospWallpaperPreset preset,
+    double s,
   ) {
     final isSelected = settings.wallpaper == preset;
     final cardSurface = settings.isDarkSurface
@@ -334,7 +337,7 @@ class WallpaperStyleSheet extends StatelessWidget {
 
     return Material(
       color: cardSurface,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(18 * s),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: Key('wallpaper_preset_${preset.id}'),
@@ -342,23 +345,23 @@ class WallpaperStyleSheet extends StatelessWidget {
           onSettingsChanged(settings.copyWith(wallpaper: preset));
           Navigator.of(context).pop();
         },
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(18 * s),
         child: Container(
-          padding: const EdgeInsets.all(10),
+          padding: EdgeInsets.all(10 * s),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(18 * s),
             border: Border.all(
               color: isSelected ? selectedBorder : Colors.transparent,
-              width: 2,
+              width: 2 * s,
             ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
-                height: 46,
+                height: 46 * s,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(12 * s),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -366,7 +369,7 @@ class WallpaperStyleSheet extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8 * s),
               Text(
                 preset.name,
                 maxLines: 1,
@@ -374,7 +377,7 @@ class WallpaperStyleSheet extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: settings.onSurface,
-                  fontSize: 13,
+                  fontSize: 13 * s,
                   fontWeight: FontWeight.w500,
                 ),
               ),

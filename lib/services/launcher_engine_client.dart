@@ -123,8 +123,10 @@ class LauncherEngineClient {
     required int cellWidth,
     required int cellHeight,
     int? hotseatCount,
+    bool hasVerticalHotseat = false,
   }) async {
-    final resolvedHotseat = hotseatCount ?? (countX >= 5 ? 5 : 4);
+    final resolvedHotseat =
+        hotseatCount ?? (countX >= 6 ? 6 : (countX >= 5 ? 5 : 4));
     final res = await _callRpc({
       'method': 'initGrid',
       'countX': countX,
@@ -132,6 +134,7 @@ class LauncherEngineClient {
       'cellWidth': cellWidth,
       'cellHeight': cellHeight,
       'hotseatCount': resolvedHotseat,
+      'hasVerticalHotseat': hasVerticalHotseat,
     });
     return EngineWorkspaceState.fromJson(res, _backend);
   }
@@ -349,6 +352,8 @@ class _FallbackWorkspaceMirror {
   int _countY = 5;
   int _cellWidth = 96;
   int _cellHeight = 110;
+  bool _hasVerticalHotseat = false;
+  int _hotseatCount = 4;
   final List<int> _screenOrder = [0];
   int _nextId = 30;
 
@@ -557,6 +562,8 @@ class _FallbackWorkspaceMirror {
       items: List<LauncherItem>.from(_items),
       hotseatItems: List<LauncherItem>.from(_hotseat),
       backend: backend,
+      hasVerticalHotseat: _hasVerticalHotseat,
+      hotseatCount: _hotseatCount,
     );
   }
 
@@ -567,13 +574,15 @@ class _FallbackWorkspaceMirror {
         final nextCountX = (req['countX'] as num?)?.toInt() ?? _countX;
         final nextCountY = (req['countY'] as num?)?.toInt() ?? _countY;
         final nextHotseat = (req['hotseatCount'] as num?)?.toInt() ??
-            (nextCountX >= 5 ? 5 : 4);
+            (nextCountX >= 6 ? 6 : (nextCountX >= 5 ? 5 : 4));
+        final nextVertical = (req['hasVerticalHotseat'] as bool?) ?? false;
         _initGrid(
           countX: nextCountX,
           countY: nextCountY,
           cellWidth: (req['cellWidth'] as num?)?.toInt() ?? _cellWidth,
           cellHeight: (req['cellHeight'] as num?)?.toInt() ?? _cellHeight,
           hotseatCount: nextHotseat,
+          hasVerticalHotseat: nextVertical,
         );
         break;
       case 'addItem':
@@ -658,6 +667,8 @@ class _FallbackWorkspaceMirror {
       'countY': _countY,
       'cellWidth': _cellWidth,
       'cellHeight': _cellHeight,
+      'hasVerticalHotseat': _hasVerticalHotseat,
+      'hotseatCount': _hotseatCount,
       'screenOrder': _screenOrder,
       'items': _items.map((e) => e.toJson()).toList(),
       'hotseatItems': _hotseat.map((e) => e.toJson()).toList(),
@@ -670,11 +681,14 @@ class _FallbackWorkspaceMirror {
     required int cellWidth,
     required int cellHeight,
     required int hotseatCount,
+    required bool hasVerticalHotseat,
   }) {
     _countX = math.max(2, countX);
     _countY = math.max(2, countY);
     _cellWidth = math.max(24, cellWidth);
     _cellHeight = math.max(24, cellHeight);
+    _hasVerticalHotseat = hasVerticalHotseat;
+    _hotseatCount = math.max(2, hotseatCount);
 
     final existing = List<LauncherItem>.from(_items);
     final pinned = existing.where((i) => i.isPinnedSmartspace).toList();
@@ -739,45 +753,82 @@ class _FallbackWorkspaceMirror {
       }
     }
 
-    _syncHotseatCount(math.max(2, hotseatCount));
+    _syncHotseatCount(_hotseatCount, _hasVerticalHotseat);
   }
 
-  /// Mirrors AOSP default_workspace_4x4 (4 icons) vs default_workspace_5x5 (5 icons,
-  /// inserting Maps at slot 2 between Messages and Chrome).
-  void _syncHotseatCount(int targetHotseatCount) {
-    if (targetHotseatCount >= 5 && _hotseat.length < 5) {
-      final hasMaps =
-          _hotseat.any((i) => i.packageName == 'com.google.android.apps.maps');
-      if (!hasMaps) {
-        final maps = LauncherItem(
-          id: _nextId++,
-          title: 'Maps',
-          itemType: AospFavorites.itemTypeApplication,
-          container: AospFavorites.containerHotseat,
-          packageName: 'com.google.android.apps.maps',
-          url: 'https://maps.google.com',
-          colorValue: 0xFF34A853,
-          cellX: 2,
-          screenId: 2,
-          rank: 2,
-        );
-        final insertAt = math.min(2, _hotseat.length);
-        _hotseat.insert(insertAt, maps);
-      }
-    } else if (targetHotseatCount <= 4 && _hotseat.length > targetHotseatCount) {
-      final mapsIdx = _hotseat.indexWhere(
-        (i) => i.packageName == 'com.google.android.apps.maps',
+  /// Mirrors AOSP Hotseat slot sizing (`4x4`/`4x5`: 4 icons, `5x5`: 5 icons, `6x5`: 6 icons)
+  /// and verbatim `CellPosMapper(hasVerticalHotseat, numHotseat).mapPresenterToModel(...)`:
+  /// - Horizontal: `cellX = rank, cellY = 0, screenId = rank`
+  /// - Vertical: `cellX = 0, cellY = numHotseat - rank - 1, screenId = numHotseat - cellY - 1 == rank`
+  ///   (rank 0 at bottom, rank numHotseat-1 at top).
+  void _syncHotseatCount(int targetHotseatCount, bool hasVerticalHotseat) {
+    if (targetHotseatCount >= 5) {
+      _ensureHotseatApp(
+        title: 'Maps',
+        packageName: 'com.google.android.apps.maps',
+        url: 'https://maps.google.com',
+        colorValue: 0xFF34A853,
+        preferredIndex: 2,
       );
-      if (mapsIdx >= 0) {
-        _hotseat.removeAt(mapsIdx);
-      } else {
-        _hotseat.removeLast();
-      }
+    }
+    if (targetHotseatCount >= 6) {
+      _ensureHotseatApp(
+        title: 'Gmail',
+        packageName: 'com.google.android.gm',
+        url: 'https://mail.google.com',
+        colorValue: 0xFFEA4335,
+        preferredIndex: 2,
+      );
     }
 
-    for (var i = 0; i < _hotseat.length; i++) {
-      _hotseat[i] = _hotseat[i].copyWith(cellX: i, screenId: i, rank: i);
+    if (targetHotseatCount < 6 && _hotseat.length > targetHotseatCount) {
+      _hotseat.removeWhere((i) => i.packageName == 'com.google.android.gm');
     }
+    if (targetHotseatCount < 5 && _hotseat.length > targetHotseatCount) {
+      _hotseat.removeWhere(
+        (i) => i.packageName == 'com.google.android.apps.maps',
+      );
+    }
+    while (_hotseat.length > targetHotseatCount) {
+      _hotseat.removeLast();
+    }
+
+    final numHotseat = _hotseat.length;
+    for (var rank = 0; rank < numHotseat; rank++) {
+      final presenterX = hasVerticalHotseat ? 0 : rank;
+      final presenterY = hasVerticalHotseat ? (numHotseat - rank - 1) : 0;
+      final mappedScreenId =
+          hasVerticalHotseat ? (numHotseat - presenterY - 1) : presenterX;
+      _hotseat[rank] = _hotseat[rank].copyWith(
+        cellX: presenterX,
+        cellY: presenterY,
+        screenId: mappedScreenId,
+        rank: mappedScreenId,
+      );
+    }
+  }
+
+  void _ensureHotseatApp({
+    required String title,
+    required String packageName,
+    required String? url,
+    required int colorValue,
+    required int preferredIndex,
+  }) {
+    if (_hotseat.any((i) => i.packageName == packageName)) {
+      return;
+    }
+    final app = LauncherItem(
+      id: _nextId++,
+      title: title,
+      itemType: AospFavorites.itemTypeApplication,
+      container: AospFavorites.containerHotseat,
+      packageName: packageName,
+      url: url,
+      colorValue: colorValue,
+    );
+    final insertAt = math.min(preferredIndex, _hotseat.length);
+    _hotseat.insert(insertAt, app);
   }
 
   void _addItem(Map<String, dynamic> req) {
@@ -1057,10 +1108,10 @@ class _FallbackWorkspaceMirror {
   }
 
   /// Exact port of AOSP `FolderGridOrganizer.calculateGridSize(int count)`
-  /// (e.g., 1->1x1, 2->2x1, 3->2x2, 4->2x2, 5..6->3x2, 7..9->3x3, 10..12->4x3, 13+->4x4).
+  /// respecting `device_profiles.xml` folder limits (`4x4`/`4x5`->4x3, `5x5`->4x4, `6x5`->3x3).
   ({int countX, int countY}) _calculateFolderGridSize(int count) {
-    const maxCountX = 4;
-    final maxCountY = _countX >= 5 ? 4 : 3;
+    final maxCountX = _countX >= 6 ? 3 : 4;
+    final maxCountY = _countX >= 6 ? 3 : (_countX >= 5 ? 4 : 3);
     final maxItemsPerPage = maxCountX * maxCountY;
 
     if (count <= 0) {
@@ -1107,7 +1158,9 @@ class _FallbackWorkspaceMirror {
     final dims = _calculateFolderGridSize(count);
     final cx = dims.countX;
     final cy = dims.countY;
-    final maxPerPage = 4 * (_countX >= 5 ? 4 : 3);
+    final maxFolderCols = _countX >= 6 ? 3 : 4;
+    final maxFolderRows = _countX >= 6 ? 3 : (_countX >= 5 ? 4 : 3);
+    final maxPerPage = maxFolderCols * maxFolderRows;
     final organized = <LauncherItem>[];
     for (var i = 0; i < count; i++) {
       final pagePos = i % maxPerPage;

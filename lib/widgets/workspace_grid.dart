@@ -49,6 +49,9 @@ class WorkspaceGrid extends StatefulWidget {
     required this.onDragCommit,
     required this.onDropOnItem,
     required this.onDragEnd,
+    this.onTapFolderWithRect,
+    this.isVerticalBarLayout = false,
+    this.landscapeQsbTrailing,
     this.isSpringLoaded = false,
     this.showNotificationDots = true,
     this.now,
@@ -68,6 +71,8 @@ class WorkspaceGrid extends StatefulWidget {
   final int? activeDraggedId;
   final int? resizingItemId;
   final ValueChanged<LauncherItem> onTapItem;
+  final void Function(LauncherItem folder, Rect originRect)?
+      onTapFolderWithRect;
   final void Function(LauncherItem item, Offset globalPos) onItemSecondaryTap;
   final void Function(LauncherItem item, int deltaX, int deltaY) onResizeDelta;
   final VoidCallback onExitResize;
@@ -77,6 +82,8 @@ class WorkspaceGrid extends StatefulWidget {
   final DragCommitCallback onDragCommit;
   final DropOnItemCallback onDropOnItem;
   final VoidCallback onDragEnd;
+  final bool isVerticalBarLayout;
+  final Widget? landscapeQsbTrailing;
   final bool isSpringLoaded;
   final bool showNotificationDots;
   final DateTime? now;
@@ -96,8 +103,11 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
   bool _dragMovedSignificantly = false;
   bool _isLocalWorkspaceDrag = false;
 
-  static const double _gap = 12.0;
   static const double _aospPreDragThreshold = 16.0;
+
+  double get _scale => widget.settings.displayScale;
+  double get _gapX => (widget.isVerticalBarLayout ? 24.0 : 12.0) * _scale;
+  double get _gapY => (widget.isVerticalBarLayout ? 14.0 : 12.0) * _scale;
 
   bool _canCombineIntoFolder(LauncherItem dragged, LauncherItem target) {
     if (dragged.id == target.id) return false;
@@ -114,8 +124,8 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
   ) {
     for (final candidate in widget.items) {
       if (!_canCombineIntoFolder(dragged, candidate)) continue;
-      final left = candidate.cellX * (cellW + _gap);
-      final top = candidate.cellY * (cellH + _gap);
+      final left = candidate.cellX * (cellW + _gapX);
+      final top = candidate.cellY * (cellH + _gapY);
       final center = Offset(left + cellW / 2, top + cellH / 2);
       final dx = (localCenter.dx - center.dx).abs();
       final dy = (localCenter.dy - center.dy).abs();
@@ -145,24 +155,28 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
   Widget build(BuildContext context) {
     final springActive =
         widget.isSpringLoaded || widget.activeDraggedId != null;
+    final layoutPadding = (widget.isVerticalBarLayout
+            ? AospThemeTokens.landscapeCellLayoutPadding
+            : AospThemeTokens.cellLayoutPadding) *
+        _scale;
 
     return AnimatedScale(
-      scale: springActive ? 0.86 : 1.0,
+      scale: springActive ? AospThemeTokens.springLoadedScale : 1.0,
       alignment: Alignment.bottomCenter,
       duration: const Duration(milliseconds: 150),
       curve: Curves.easeOutCubic,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.all(AospThemeTokens.cellLayoutPadding),
+        padding: EdgeInsets.all(layoutPadding),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(24 * _scale),
           color: springActive
-              ? AospThemeTokens.springLoadedPanelColor.withValues(alpha: 0.14)
+              ? AospThemeTokens.springLoadedPanelColor.withValues(alpha: 0.20)
               : Colors.transparent,
           border: springActive
               ? Border.all(
-                  color: Colors.white.withValues(alpha: 0.7),
-                  width: 2,
+                  color: Colors.white.withValues(alpha: 0.85),
+                  width: 2 * _scale,
                 )
               : null,
         ),
@@ -170,12 +184,14 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
           builder: (context, constraints) {
             final gridWidth = constraints.maxWidth;
             final gridHeight = constraints.maxHeight;
+            final gapX = _gapX;
+            final gapY = _gapY;
             final cellW =
-                ((gridWidth - (_gap * (widget.countX - 1))) / widget.countX)
-                    .clamp(48.0, 140.0);
+                ((gridWidth - (gapX * (widget.countX - 1))) / widget.countX)
+                    .clamp(48.0, double.infinity);
             final cellH =
-                ((gridHeight - (_gap * (widget.countY - 1))) / widget.countY)
-                    .clamp(60.0, 160.0);
+                ((gridHeight - (gapY * (widget.countY - 1))) / widget.countY)
+                    .clamp(60.0, double.infinity);
 
             return GestureDetector(
               behavior: HitTestBehavior.translucent,
@@ -197,9 +213,9 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
                   final box = context.findRenderObject() as RenderBox?;
                   if (box == null) return;
                   final itemW = details.data.spanX * cellW +
-                      (details.data.spanX - 1) * _gap;
+                      (details.data.spanX - 1) * gapX;
                   final itemH = details.data.spanY * cellH +
-                      (details.data.spanY - 1) * _gap;
+                      (details.data.spanY - 1) * gapY;
                   final localCenter = _dragCurrentPos != null
                       ? box.globalToLocal(_dragCurrentPos!)
                       : (box.globalToLocal(details.offset) +
@@ -221,10 +237,8 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
                     setState(() => _folderHoverTargetId = null);
                   }
 
-                  final enginePx =
-                      _toEnginePixelX(localCenter.dx, gridWidth);
-                  final enginePy =
-                      _toEnginePixelY(localCenter.dy, gridHeight);
+                  final enginePx = _toEnginePixelX(localCenter.dx, gridWidth);
+                  final enginePy = _toEnginePixelY(localCenter.dy, gridHeight);
                   widget.onDragPreview(
                     details.data,
                     widget.screenId,
@@ -239,9 +253,9 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
                   final box = context.findRenderObject() as RenderBox?;
                   if (box == null) return;
                   final itemW = details.data.spanX * cellW +
-                      (details.data.spanX - 1) * _gap;
+                      (details.data.spanX - 1) * gapX;
                   final itemH = details.data.spanY * cellH +
-                      (details.data.spanY - 1) * _gap;
+                      (details.data.spanY - 1) * gapY;
                   final localCenter = _dragCurrentPos != null
                       ? box.globalToLocal(_dragCurrentPos!)
                       : (box.globalToLocal(details.offset) +
@@ -259,10 +273,8 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
                     return;
                   }
 
-                  final enginePx =
-                      _toEnginePixelX(localCenter.dx, gridWidth);
-                  final enginePy =
-                      _toEnginePixelY(localCenter.dy, gridHeight);
+                  final enginePx = _toEnginePixelX(localCenter.dx, gridWidth);
+                  final enginePy = _toEnginePixelY(localCenter.dy, gridHeight);
                   widget.onDragCommit(
                     details.data,
                     widget.screenId,
@@ -325,10 +337,10 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
     required double cellW,
     required double cellH,
   }) {
-    final left = cellX * (cellW + _gap);
-    final top = cellY * (cellH + _gap);
-    final width = spanX * cellW + ((spanX - 1) * _gap);
-    final height = spanY * cellH + ((spanY - 1) * _gap);
+    final left = cellX * (cellW + _gapX);
+    final top = cellY * (cellH + _gapY);
+    final width = spanX * cellW + ((spanX - 1) * _gapX);
+    final height = spanY * cellH + ((spanY - 1) * _gapY);
 
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 120),
@@ -341,7 +353,8 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
-            color: AospThemeTokens.springLoadedPanelColor.withValues(alpha: 0.25),
+            color:
+                AospThemeTokens.springLoadedPanelColor.withValues(alpha: 0.25),
             border: Border.all(
               color: AospThemeTokens.workspaceAccentLight,
               width: 1.5,
@@ -365,10 +378,10 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
     final sx = previewPlacement?.spanX ?? item.spanX;
     final sy = previewPlacement?.spanY ?? item.spanY;
 
-    final left = cx * (cellW + _gap);
-    final top = cy * (cellH + _gap);
-    final width = sx * cellW + ((sx - 1) * _gap);
-    final height = sy * cellH + ((sy - 1) * _gap);
+    final left = cx * (cellW + _gapX);
+    final top = cy * (cellH + _gapY);
+    final width = sx * cellW + ((sx - 1) * _gapX);
+    final height = sy * cellH + ((sy - 1) * _gapY);
 
     final isFolderHover = _folderHoverTargetId == item.id ||
         widget.externalHoverTargetId == item.id;
@@ -378,6 +391,19 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
       cellH: cellH,
       isFolderDropTarget: isFolderHover,
     );
+
+    // Pinned Smartspace (At a Glance on Row 0) stays anchored per AOSP CellLayout
+    // (lp.canReorder = false) and resizes immediately with viewport changes.
+    if (item.isPinnedSmartspace) {
+      return Positioned(
+        key: ValueKey('workspace_item_${item.id}'),
+        left: left,
+        top: top,
+        width: width,
+        height: height,
+        child: childWidget,
+      );
+    }
 
     return AnimatedPositioned(
       key: ValueKey('workspace_item_${item.id}'),
@@ -448,7 +474,7 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
     required bool isFolderDropTarget,
   }) {
     if (item.isWidget) {
-      return WebWidgetCard(
+      final card = WebWidgetCard(
         item: item,
         settings: widget.settings,
         isResizing: widget.resizingItemId == item.id,
@@ -461,19 +487,63 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
         cellWidth: cellW,
         cellHeight: cellH,
       );
+      if (item.isPinnedSmartspace &&
+          widget.isVerticalBarLayout &&
+          widget.landscapeQsbTrailing != null) {
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final qsbMaxW = (constraints.maxWidth * 0.45).clamp(0.0, 340.0 * _scale);
+            if (constraints.maxWidth < 360 * _scale) {
+              return card;
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: card),
+                SizedBox(width: 16 * _scale),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: qsbMaxW),
+                  child: widget.landscapeQsbTrailing!,
+                ),
+              ],
+            );
+          },
+        );
+      }
+      return card;
     }
 
+    final drawablePadding = (widget.isVerticalBarLayout
+            ? AospThemeTokens.landscapeIconDrawablePadding
+            : AospThemeTokens.iconDrawablePadding) *
+        _scale;
+
     return Center(
-      child: LauncherIcon(
-        item: item,
-        iconSize: widget.settings.iconSize,
-        labelFontSize: widget.settings.iconTextSize,
-        showNotificationDots: widget.showNotificationDots,
-        isFolderDropTarget: isFolderDropTarget,
-        isDarkSurface: widget.settings.isDarkSurface,
-        onTap: () => widget.onTapItem(item),
-        onSecondaryTap: (details) =>
-            widget.onItemSecondaryTap(item, details.globalPosition),
+      child: Builder(
+        builder: (iconContext) {
+          return LauncherIcon(
+            item: item,
+            iconSize: widget.settings.scaledIconSize,
+            labelFontSize: widget.settings.scaledIconTextSize,
+            drawablePadding: drawablePadding,
+            showNotificationDots: widget.showNotificationDots,
+            isFolderDropTarget: isFolderDropTarget,
+            isDarkSurface: widget.settings.isDarkSurface,
+            onTap: () {
+              if (item.isFolder && widget.onTapFolderWithRect != null) {
+                final box = iconContext.findRenderObject() as RenderBox?;
+                if (box != null && box.hasSize) {
+                  final rect = box.localToGlobal(Offset.zero) & box.size;
+                  widget.onTapFolderWithRect!(item, rect);
+                  return;
+                }
+              }
+              widget.onTapItem(item);
+            },
+            onSecondaryTap: (details) =>
+                widget.onItemSecondaryTap(item, details.globalPosition),
+          );
+        },
       ),
     );
   }
@@ -515,7 +585,7 @@ class _WorkspaceGridState extends State<WorkspaceGrid> {
           child: LauncherIcon(
             item: item,
             showLabel: false,
-            iconSize: widget.settings.iconSize,
+            iconSize: widget.settings.scaledIconSize,
             showNotificationDots: false,
             isDarkSurface: widget.settings.isDarkSurface,
             onTap: () {},
