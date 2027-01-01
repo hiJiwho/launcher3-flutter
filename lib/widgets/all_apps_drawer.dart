@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/launcher_item.dart';
@@ -33,6 +34,7 @@ class AllAppsDrawer extends StatefulWidget {
     this.showNotificationDots = true,
     this.autoFocusSearch = false,
     this.isTabletLayout,
+    this.isActive = true,
   });
 
   final List<LauncherItem> apps;
@@ -47,14 +49,21 @@ class AllAppsDrawer extends StatefulWidget {
   final bool showNotificationDots;
   final bool autoFocusSearch;
   final bool? isTabletLayout;
+  final bool isActive;
 
   @override
   State<AllAppsDrawer> createState() => _AllAppsDrawerState();
 }
 
 class _AllAppsDrawerState extends State<AllAppsDrawer> {
+  static const bool _escapeDiagEnabled =
+      bool.fromEnvironment('LAUNCHER3_ESCAPE_DIAG');
+
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final FocusNode _drawerFocusNode = FocusNode(debugLabel: 'AllAppsDrawer');
+  final FocusNode _searchFocusNode = FocusNode(debugLabel: 'AllAppsSearchField');
+  final Stopwatch _diagWatch = Stopwatch();
 
   String _query = '';
   bool _isScrubbingFastScroll = false;
@@ -63,20 +72,186 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
   double _scrubFraction = 0.0;
   double _scrollFraction = 0.0;
   Timer? _popupHideTimer;
+  bool _isItemMenuOpen = false;
+  bool _isDismissing = false;
+  String? _lastLoggedFocusDesc;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScrollChanged);
+    HardwareKeyboard.instance.addHandler(_handleHardwareKeyEvent);
+    if (_escapeDiagEnabled) {
+      _diagWatch.start();
+      FocusManager.instance.addListener(_onFocusManagerChanged);
+      _lastLoggedFocusDesc =
+          _describeFocusNode(FocusManager.instance.primaryFocus);
+      _logEscDiag(
+        'drawer_init autoFocusSearch=${widget.autoFocusSearch} '
+        'isActive=${widget.isActive} primaryFocus=$_lastLoggedFocusDesc',
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _requestInitialFocus();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant AllAppsDrawer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive) {
+      _isDismissing = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _requestInitialFocus();
+      });
+    } else if (widget.isActive &&
+        !oldWidget.autoFocusSearch &&
+        widget.autoFocusSearch) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            widget.isActive &&
+            !_isDismissing &&
+            !_isItemMenuOpen &&
+            _isCurrentRoute) {
+          _searchFocusNode.requestFocus();
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleHardwareKeyEvent);
+    if (_escapeDiagEnabled) {
+      FocusManager.instance.removeListener(_onFocusManagerChanged);
+      _logEscDiag('drawer_dispose');
+    }
     _popupHideTimer?.cancel();
     _scrollController.removeListener(_onScrollChanged);
     _scrollController.dispose();
     _searchController.dispose();
+    _searchFocusNode.dispose();
+    _drawerFocusNode.dispose();
     super.dispose();
+  }
+
+  bool get _isCurrentRoute {
+    final route = ModalRoute.of(context);
+    return route == null || route.isCurrent;
+  }
+
+  bool _canDismissOnEscape() {
+    if (!mounted || !widget.isActive || _isDismissing || _isItemMenuOpen) {
+      return false;
+    }
+    return _isCurrentRoute;
+  }
+
+  void _requestInitialFocus() {
+    if (!mounted || !widget.isActive || _isDismissing || _isItemMenuOpen) {
+      return;
+    }
+    if (!_isCurrentRoute) return;
+    if (widget.autoFocusSearch) {
+      if (!_searchFocusNode.hasFocus) {
+        _searchFocusNode.requestFocus();
+      }
+    } else if (!_drawerFocusNode.hasFocus) {
+      _drawerFocusNode.requestFocus();
+    }
+  }
+
+  void _restoreDrawerFocusIfNeeded() {
+    if (!mounted || !widget.isActive || _isDismissing || _isItemMenuOpen) {
+      return;
+    }
+    if (!_isCurrentRoute) return;
+    if (!_drawerFocusNode.hasFocus) {
+      _drawerFocusNode.requestFocus();
+      _logEscDiag('focus_restored_to_drawer');
+    }
+  }
+
+  bool _handleHardwareKeyEvent(KeyEvent event) {
+    if (_escapeDiagEnabled && event.logicalKey == LogicalKeyboardKey.escape) {
+      final primary = _describeFocusNode(FocusManager.instance.primaryFocus);
+      _logEscDiag(
+        'hw_key type=${event.runtimeType} key=${event.logicalKey.keyLabel} '
+        'physical=0x${event.physicalKey.usbHidUsage.toRadixString(16)} '
+        'isCurrent=$_isCurrentRoute isActive=${widget.isActive} '
+        'menuOpen=$_isItemMenuOpen dismissing=$_isDismissing '
+        'drawerHasFocus=${_drawerFocusNode.hasFocus} '
+        'searchHasFocus=${_searchFocusNode.hasFocus} primaryFocus=$primary',
+      );
+    }
+    if (event.logicalKey != LogicalKeyboardKey.escape) {
+      return false;
+    }
+    if (event is! KeyDownEvent) {
+      return false;
+    }
+    if (!_canDismissOnEscape()) {
+      return false;
+    }
+    // When focus is inside the drawer subtree, let Focus.onKeyEvent handle
+    // Escape after any focused descendant (e.g. TextField / IME).
+    if (_drawerFocusNode.hasFocus) {
+      return false;
+    }
+    _logEscDiag('hw_fallback_dismiss_drawer');
+    _dismissDrawer();
+    return true;
+  }
+
+  KeyEventResult _handleDrawerKeyEvent(FocusNode node, KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.escape) {
+      return KeyEventResult.ignored;
+    }
+    if (event is! KeyDownEvent) {
+      if (_escapeDiagEnabled) {
+        _logEscDiag('drawer_focus_ignore type=${event.runtimeType}');
+      }
+      return KeyEventResult.ignored;
+    }
+    if (!_canDismissOnEscape()) {
+      if (_escapeDiagEnabled) {
+        _logEscDiag(
+          'drawer_focus_blocked isCurrent=$_isCurrentRoute '
+          'isActive=${widget.isActive} menuOpen=$_isItemMenuOpen '
+          'dismissing=$_isDismissing',
+        );
+      }
+      return KeyEventResult.ignored;
+    }
+    _logEscDiag('drawer_focus_dismiss_drawer');
+    _dismissDrawer();
+    return KeyEventResult.handled;
+  }
+
+  void _onFocusManagerChanged() {
+    if (!_escapeDiagEnabled) return;
+    final nextDesc = _describeFocusNode(FocusManager.instance.primaryFocus);
+    if (nextDesc == _lastLoggedFocusDesc) return;
+    final prevDesc = _lastLoggedFocusDesc;
+    _lastLoggedFocusDesc = nextDesc;
+    _logEscDiag(
+      'focus_change prev=$prevDesc next=$nextDesc '
+      'drawerHasFocus=${_drawerFocusNode.hasFocus} '
+      'searchHasFocus=${_searchFocusNode.hasFocus} '
+      'isCurrent=${mounted ? _isCurrentRoute : false} '
+      'menuOpen=$_isItemMenuOpen',
+    );
+  }
+
+  String _describeFocusNode(FocusNode? node) {
+    if (node == null) return 'null';
+    final label = node.debugLabel ?? node.runtimeType.toString();
+    return '$label#${identityHashCode(node).toRadixString(16)}';
+  }
+
+  void _logEscDiag(String message) {
+    if (!_escapeDiagEnabled) return;
+    debugPrint('[ESC-DIAG +${_diagWatch.elapsedMilliseconds}ms] $message');
   }
 
   void _onScrollChanged() {
@@ -91,6 +266,9 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
   }
 
   void _dismissDrawer() {
+    if (_isDismissing) return;
+    _isDismissing = true;
+    _logEscDiag('dismiss_drawer');
     if (widget.onClose != null) {
       widget.onClose!();
     } else if (Navigator.of(context).canPop()) {
@@ -186,9 +364,26 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
   }
 
   Future<void> _showItemMenu(LauncherItem item, Offset globalPos) async {
-    final action =
-        await showAllAppsItemPopup(context, globalPos, widget.settings);
-    if (!mounted || action == null) return;
+    _isItemMenuOpen = true;
+    _logEscDiag('popup_open item=${item.title}');
+    AllAppsItemAction? action;
+    try {
+      action = await showAllAppsItemPopup(context, globalPos, widget.settings);
+    } finally {
+      _isItemMenuOpen = false;
+    }
+    _logEscDiag(
+      'popup_closed item=${item.title} action=$action mounted=$mounted '
+      'primaryFocus=${_describeFocusNode(FocusManager.instance.primaryFocus)}',
+    );
+    if (!mounted) return;
+    if (action == null) {
+      _restoreDrawerFocusIfNeeded();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _restoreDrawerFocusIfNeeded();
+      });
+      return;
+    }
     switch (action) {
       case AllAppsItemAction.addToHome:
         widget.onPinToHome(item);
@@ -242,9 +437,7 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
         ? widget.settings.outlineVariant
         : widget.settings.widgetPickerCollapseHandle;
 
-    return Theme(
-      data: localTheme,
-      child: Align(
+    final sheet = Align(
         alignment: Alignment.bottomCenter,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: sheetMaxWidth),
@@ -315,7 +508,15 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
                             child: TextField(
                               key: const Key('all_apps_search_field'),
                               controller: _searchController,
+                              focusNode: _searchFocusNode,
                               autofocus: widget.autoFocusSearch,
+                              onTapOutside: (_) {
+                                if (_searchFocusNode.hasFocus &&
+                                    widget.isActive &&
+                                    !_isDismissing) {
+                                  _drawerFocusNode.requestFocus();
+                                }
+                              },
                               onChanged: (value) => setState(() {
                                 _query = value;
                                 _scrubLetter = null;
@@ -568,6 +769,15 @@ class _AllAppsDrawerState extends State<AllAppsDrawer> {
             ),
           ),
         ),
+      );
+
+    return Theme(
+      data: localTheme,
+      child: Focus(
+        focusNode: _drawerFocusNode,
+        autofocus: !widget.autoFocusSearch,
+        onKeyEvent: _handleDrawerKeyEvent,
+        child: sheet,
       ),
     );
   }

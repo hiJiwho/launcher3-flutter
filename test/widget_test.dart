@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:launcher3_app/main.dart';
 import 'package:launcher3_app/models/launcher_item.dart';
@@ -278,6 +281,189 @@ void main() {
 
     // Drawer dismissed and Drive is now on Home workspace
     expect(find.text('Drive'), findsOneWidget);
+  });
+
+  testWidgets(
+      'AllAppsDrawer closes on Escape key in phone QSB and tablet swipe flows',
+      (WidgetTester tester) async {
+    // 1. Phone layout: open via QSB (autoFocusSearch: true) and close with Escape
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const Launcher3App());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('qsb_search_bar')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_phone_sheet')), findsOneWidget);
+    expect(find.byKey(const Key('all_apps_search_field')), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_phone_sheet')), findsNothing);
+    expect(find.byKey(const Key('all_apps_search_field')), findsNothing);
+    expect(find.byKey(const Key('qsb_search_bar')), findsOneWidget);
+
+    // 2. Tablet layout: open via swipe-up (autoFocusSearch: false) and close with Escape
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpAndSettle();
+
+    await tester.flingFrom(
+      const Offset(640, 600),
+      const Offset(0, -320),
+      900,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_tablet_sheet')), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_tablet_sheet')), findsNothing);
+    expect(find.byKey(const Key('qsb_search_bar')), findsOneWidget);
+  });
+
+  testWidgets(
+      'Windows AllAppsDrawer Calculator right-click popup closes on 1st Escape and drawer closes on 2nd Escape',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const Launcher3App());
+    await tester.pumpAndSettle();
+
+    // Open All Apps drawer via QSB (autoFocusSearch: true)
+    await tester.tap(find.byKey(const Key('qsb_search_bar')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_tablet_sheet')), findsOneWidget);
+
+    // Right-click Calculator without typing into search first (triggers
+    // desktop TextField.onTapOutside before popup opens)
+    final calcInDrawer = find.descendant(
+      of: find.byKey(const Key('all_apps_tablet_sheet')),
+      matching: find.text('Calculator'),
+    );
+    await tester.ensureVisible(calcInDrawer.last);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      calcInDrawer.last,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_option_add_to_home')), findsOneWidget);
+    expect(find.byKey(const Key('all_apps_option_app_info')), findsOneWidget);
+
+    // 1st Escape closes only the popup; AllAppsDrawer remains open
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_option_add_to_home')), findsNothing);
+    expect(find.byKey(const Key('all_apps_option_app_info')), findsNothing);
+    expect(find.byKey(const Key('all_apps_tablet_sheet')), findsOneWidget);
+
+    // 2nd Escape closes AllAppsDrawer
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_tablet_sheet')), findsNothing);
+    expect(find.byKey(const Key('qsb_search_bar')), findsOneWidget);
+  });
+
+  testWidgets(
+      'Escape key repeat after closing AllApps popup does not immediately close drawer',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const Launcher3App());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('qsb_search_bar')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('all_apps_search_field')),
+      'Calculator',
+    );
+    await tester.pumpAndSettle();
+    final calcInDrawer = find.descendant(
+      of: find.byKey(const Key('all_apps_phone_sheet')),
+      matching: find.text('Calculator'),
+    );
+    await tester.tap(calcInDrawer.last, buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_option_add_to_home')), findsOneWidget);
+
+    // Hold Escape: KeyDown closes popup; subsequent KeyRepeat/KeyUp must not close drawer
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_option_add_to_home')), findsNothing);
+    expect(find.byKey(const Key('all_apps_phone_sheet')), findsOneWidget);
+
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_phone_sheet')), findsOneWidget);
+
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_phone_sheet')), findsOneWidget);
+
+    // Distinct 2nd Escape KeyDown closes AllAppsDrawer
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_phone_sheet')), findsNothing);
+    expect(find.byKey(const Key('qsb_search_bar')), findsOneWidget);
+  });
+
+  testWidgets(
+      'AllAppsDrawer ignores Escape while App info dialog is open and still closes if drawer loses focus',
+      (WidgetTester tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const Launcher3App());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('qsb_search_bar')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('all_apps_search_field')),
+      'Drive',
+    );
+    await tester.pumpAndSettle();
+    final driveInDrawer = find.descendant(
+      of: find.byKey(const Key('all_apps_phone_sheet')),
+      matching: find.text('Drive'),
+    );
+    await tester.tap(driveInDrawer.last, buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('all_apps_option_app_info')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+
+    // 1st Escape closes only App info dialog; AllAppsDrawer remains open
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byKey(const Key('all_apps_phone_sheet')), findsOneWidget);
+
+    // Even if primaryFocus drops outside AllAppsDrawer, Escape still closes drawer
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('all_apps_phone_sheet')), findsNothing);
+    expect(find.byKey(const Key('qsb_search_bar')), findsOneWidget);
   });
 
   testWidgets(

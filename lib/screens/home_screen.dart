@@ -358,12 +358,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ),
         title: Row(
           children: [
-            LauncherIcon(
-              item: item,
-              showLabel: false,
-              iconSize: 40,
-              isDarkSurface: _settings.isDarkSurface,
-              onTap: () {},
+            SizedBox(
+              width: 44,
+              height: 44,
+              child: LauncherIcon(
+                item: item,
+                showLabel: false,
+                iconSize: 40,
+                isDarkSurface: _settings.isDarkSurface,
+                onTap: () {},
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1470,6 +1474,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         showSuggestions: _preferences.suggestionsInAllApps,
                         showNotificationDots: _preferences.notificationDots,
                         autoFocusSearch: _allAppsAutoFocusSearch,
+                        isActive:
+                            _allAppsController.status ==
+                                AnimationStatus.forward ||
+                            _allAppsController.status ==
+                                AnimationStatus.completed,
                         onLaunch: (item) {
                           _closeAllAppsDrawer();
                           _handleTapItem(item);
