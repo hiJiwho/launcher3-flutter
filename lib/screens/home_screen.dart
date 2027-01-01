@@ -1470,6 +1470,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         showSuggestions: _preferences.suggestionsInAllApps,
                         showNotificationDots: _preferences.notificationDots,
                         autoFocusSearch: _allAppsAutoFocusSearch,
+                        isActive:
+                            _allAppsController.status ==
+                                AnimationStatus.forward ||
+                            _allAppsController.status ==
+                                AnimationStatus.completed,
                         onLaunch: (item) {
                           _closeAllAppsDrawer();
                           _handleTapItem(item);
