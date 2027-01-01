@@ -358,12 +358,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ),
         title: Row(
           children: [
-            LauncherIcon(
-              item: item,
-              showLabel: false,
-              iconSize: 40,
-              isDarkSurface: _settings.isDarkSurface,
-              onTap: () {},
+            SizedBox(
+              width: 44,
+              height: 44,
+              child: LauncherIcon(
+                item: item,
+                showLabel: false,
+                iconSize: 40,
+                isDarkSurface: _settings.isDarkSurface,
+                onTap: () {},
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
